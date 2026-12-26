@@ -89,6 +89,11 @@
 
   /* ------------------------------------------------------------ local rows */
   function readRows() {
+    try {
+      if (window.OmdaStore && window.OmdaStore.active && window.OmdaStore.active()) {
+        return window.OmdaStore.load().then(function (r) { return (r && r.rows) || []; });
+      }
+    } catch (e0) {}
     var jobs = CHUNK.map(function (k) {
       var raw = localStorage.getItem(k);
       if (!raw) return Promise.resolve([]);
@@ -130,6 +135,11 @@
   }
 
   function writeRows(rows) {
+    try {
+      if (window.OmdaStore && window.OmdaStore.active && window.OmdaStore.active()) {
+        return window.OmdaStore.saveAll(rows).then(function (r) { return !!(r && r.ok); });
+      }
+    } catch (e0) {}
     return packChunks(rows).then(function (chunks) {
       if (!chunks) return false;
       for (var i = 0; i < CHUNK.length; i++) {
