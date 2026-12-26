@@ -15,7 +15,7 @@
   'use strict';
 
   /* الطبقة الجديدة شغالة: كل القراءة والكتابة بقت على سجل لكل طالب */
-  try { window.OmdaStoreUseV5 = false; } catch (e) {}
+  try { window.OmdaStoreUseV5 = true; } catch (e) {}
 
   var V4 = ['sc-students.v4.0', 'sc-students.v4.1', 'sc-students.v4.2', 'sc-students.v4.3'];
   var V3 = ['sc-students.v3.0', 'sc-students.v3.1', 'sc-students.v3.2', 'sc-students.v3.3'];
@@ -84,6 +84,7 @@
     try { return JSON.stringify(row); } catch (e) { return ''; }
   }
 
+  var loaded = false;    /* خلصنا قراءة أول مرة؟ مفيش كتابة قبل كده */
   var snapshot = null;   /* آخر حالة اتكتبت: sid -> بصمة السطر */
   var lastRows = null;   /* آخر صفوف اتقرت */
 
@@ -140,10 +141,12 @@
 
   function load() {
     var flagged = get(FLAG) === '1';
+    var hasV5 = !!readIndex();
     return readV4().then(function (v4) {
-      /* الترحيل ما خلصش؟ القديم هو الحقيقة، ومفيش صفوف ناقصة بتتعرض */
-      if (!flagged && v4) { lastRows = v4; return { rows: v4, source: 'v4' }; }
+      /* لو فيه سجل جديد مكتوب، هو الأحدث — القديم مبيغلبوش */
+      if (!flagged && v4 && !hasV5) { loaded = true; lastRows = v4; return { rows: v4, source: 'v4' }; }
       return readV5().then(function (rows) {
+        loaded = true;
         if (rows) { lastRows = rows; snapshot = snapshotOf(rows); return { rows: rows, source: 'v5' }; }
         if (v4) { lastRows = v4; return { rows: v4, source: 'v4' }; }
         var v3 = readV3();
@@ -221,7 +224,22 @@
   /* الترحيل: من القديم للسجل الجديد، والقديم بيفضل مكانه */
   function migrate() {
     if (get(FLAG) === '1') return Promise.resolve({ ok: true, count: (readIndex() || []).length, why: 'already' });
-    return load().then(function (res) {
+    var idx0 = readIndex();
+    if (idx0 && idx0.length) {
+      /* فيه سجل جديد بالفعل: بنتبناه لو سليم، وممنوع نكتب فوقه نسخة أصغر من القديم */
+      return readV5().then(function (rows) {
+        if (rows && rows.length === idx0.length) {
+          loaded = true; lastRows = rows; snapshot = snapshotOf(rows); put(FLAG, '1');
+          return { ok: true, count: rows.length, why: 'adopted' };
+        }
+        dropV5();
+        return load().then(function (res) { return migrateFrom(res); });
+      });
+    }
+    return load().then(function (res) { return migrateFrom(res); });
+  }
+
+  function migrateFrom(res) {
       var rows = res.rows || [];
       if (!rows.length) return { ok: true, count: 0, why: 'empty' };
       snapshot = null;
@@ -237,10 +255,10 @@
           return { ok: true, count: rows.length, why: 'migrated' };
         });
       });
-    });
   }
 
   function rawAll() { return lastRows || []; }
+  function ready() { return loaded === true; }
   function info() {
     var idx = readIndex() || [];
     var bytes = 0;
@@ -251,6 +269,7 @@
 
   /* الترحيل ما بيتفعّلش غير لما كل اللي بيقرا ويكتب يبقى على الطبقة الجديدة.
      لحد ساعتها الدالة دي بترجع false وكل حاجة بتشتغل زي ما هي. */
+  function enabled() { try { return window.OmdaStoreUseV5 === true; } catch (e) { return false; } }
   function active() { try { return window.OmdaStoreUseV5 === true && get(FLAG) === '1'; } catch (e) { return false; } }
   function migrated() { try { return get(FLAG) === '1'; } catch (e) { return false; } }
   /* بتتنادى مرة عند فتح المنصة: لو الجهاز لسه على القديم، بترحّل في الخلفية */
@@ -264,5 +283,5 @@
     return migrate();
   }
 
-  window.OmdaStore = { load: load, saveAll: saveAll, saveStudents: saveStudents, migrate: migrate, boot: boot, rawAll: rawAll, info: info, sidOf: sidOf, pack: pack, unpack: unpack, active: active, migrated: migrated };
+  window.OmdaStore = { load: load, saveAll: saveAll, saveStudents: saveStudents, ready: ready, enabled: enabled, migrate: migrate, boot: boot, rawAll: rawAll, info: info, sidOf: sidOf, pack: pack, unpack: unpack, active: active, migrated: migrated };
 })();
