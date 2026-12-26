@@ -1786,22 +1786,10 @@
     return ar[0];
   }
   function speak(txt) {
-    if (!window.speechSynthesis || !txt) return;
-    var safe = emit(txt);
-    try {
-      var u = new SpeechSynthesisUtterance(String(safe));
-      var v = pickVoice();
-      u.lang = v ? v.lang : 'ar-EG';
-      if (v) u.voice = v;
-      u.rate = 1;
-      u.pitch = 1.05;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(u);
-    } catch (e) {}
+    /* صمت: المساعد مبقاش بيتكلم خالص. الميكروفون وكلمة التنبيه والاستماع زي ما هم. */
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
   }
-  function speaking() {
-    try { return !!(window.speechSynthesis && window.speechSynthesis.speaking); } catch (e) { return false; }
-  }
+  function speaking() { return false; }
   if (window.speechSynthesis) {
     loadVoices();
     try { window.speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
