@@ -1,11 +1,14 @@
 /* منصة العمدة - service worker
-   اسم الكاش بيتولد من رقم البناء اللي في لينك الـsw نفسه، فمستحيل يفضل قديم.
-   الشبكة الأول دايمًا للصفحة، والكاش بديل لما النت يقطع.
+   الشبكة الأول لكل حاجة تخص التطبيق: الصفحة وكل ملفاته.
+   لو الشبكة ردت في خلال ٣.٥ ثانية، الرد ده هو اللي بيتعرض وبيتخزن — يعني أي بناء
+   جديد بيوصل بمجرد ما الصفحة تفتح، من غير ما نمسح كاش ولا نلغي تسجيل.
+   لو الشبكة وقعت أو اتأخرت، بنرجع للكاش — عشان المنصة تفتح على الباب من غير نت.
    أي طلب على سيرفر تاني (زي جوجل شيت) بيعدي زي ما هو من غير أي تدخل. */
 var BUILD = 'dev';
 try { BUILD = new URL(self.location.href).searchParams.get('v') || 'dev'; } catch (e) {}
 var CACHE = 'omda-pwa-' + BUILD;
 var V = '?v=' + BUILD;
+var NET_TIMEOUT = 3500;
 var CORE = [
   './',
   './index.html',
@@ -28,6 +31,10 @@ function abs(p) {
   return new URL(p, self.registration.scope).href;
 }
 
+function scopePath() {
+  try { return new URL(self.registration.scope).pathname; } catch (e) { return '/'; }
+}
+
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
@@ -48,52 +55,72 @@ self.addEventListener('activate', function (e) {
   );
 });
 
+/* شبكة الأول بمهلة: بنجيب من الشبكة، ولو اتأخرت أو وقعت بنرجع للكاش */
+function netFirst(req, cacheKey) {
+  return new Promise(function (resolve) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      caches.open(CACHE).then(function (c) {
+        return c.match(cacheKey).then(function (hit) { return hit || c.match(req); });
+      }).then(function (hit) {
+        if (hit) resolve(hit);
+        else {
+          fetch(req).then(resolve).catch(function () {
+            resolve(new Response('', { status: 503, statusText: 'offline' }));
+          });
+        }
+      }).catch(function () {
+        fetch(req).then(resolve).catch(function () {
+          resolve(new Response('', { status: 503, statusText: 'offline' }));
+        });
+      });
+    }, NET_TIMEOUT);
+
+    fetch(req).then(function (res) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (res && res.ok) {
+        caches.open(CACHE).then(function (c) {
+          try { c.put(cacheKey, res.clone()); } catch (e1) {}
+        }).catch(function () {});
+      }
+      resolve(res);
+    }).catch(function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      caches.open(CACHE).then(function (c) {
+        return c.match(cacheKey).then(function (hit) { return hit || c.match(req); });
+      }).then(function (hit) {
+        resolve(hit || new Response('', { status: 503, statusText: 'offline' }));
+      }).catch(function () {
+        resolve(new Response('', { status: 503, statusText: 'offline' }));
+      });
+    });
+  });
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  /* نسيب نسخة البناء تعدي على طول: متتخزنش ومتتقريش من الكاش */
+  /* نسخة البناء تعدي على الشبكة على طول: متتخزنش ومتتقريش من الكاش */
   if (url.pathname.slice(-12) === 'version.json') return;
 
-  var appPath = '/';
-  try { appPath = new URL(self.registration.scope).pathname; } catch (e9) {}
-  var isApp = (url.pathname === appPath || url.pathname === appPath + 'index.html');
+  var appPath = scopePath();
+  if (url.pathname.indexOf(appPath) !== 0) return;   /* بره نطاق التطبيق: سيبها للشبكة */
 
-  if (req.mode === 'navigate' && isApp) {
-    /* لو الصفحة طلبت بناء معين في اللينك (?b=) نجيبه هو، مش بناء الـsw نفسه،
-       عشان التحديث الذاتي يقدر يطلع من نسخة قديمة */
-    var want = BUILD;
-    try { var qb = url.searchParams.get('b'); if (qb) want = qb; } catch (e0) {}
-    e.respondWith((async function () {
-      try {
-        /* بنضيف بصمة وقت عشان شبكة جيت هب ما تخدمش نسخة قديمة متخزنة لنفس اللينك */
-        var fresh = await fetch(abs('./index.html?b=' + encodeURIComponent(want) + '&t=' + Date.now()), { cache: 'no-store' });
-        if (fresh && fresh.ok) {
-          var c = await caches.open(CACHE);
-          try { await c.put(abs('./index.html'), fresh.clone()); } catch (e1) {}
-          return fresh;
-        }
-      } catch (err) {}
-      var c2 = await caches.open(CACHE);
-      var hit = (await c2.match(abs('./index.html'))) || (await c2.match(abs('./')));
-      return hit || new Response('', { status: 503, statusText: 'offline' });
-    })());
+  var noStore = new Request(req.url, { method: 'GET', headers: req.headers, cache: 'no-store', redirect: 'follow', credentials: 'same-origin' });
+
+  if (req.mode === 'navigate') {
+    e.respondWith(netFirst(noStore, abs('./index.html')));
     return;
   }
 
-  e.respondWith((async function () {
-    try {
-      var fresh = await fetch(req);
-      if (fresh && fresh.ok) {
-        var c = await caches.open(CACHE);
-        try { await c.put(req, fresh.clone()); } catch (e1) {}
-      }
-      return fresh;
-    } catch (err) {
-      var c2 = await caches.open(CACHE);
-      return (await c2.match(req)) || new Response('', { status: 503, statusText: 'offline' });
-    }
-  })());
+  e.respondWith(netFirst(noStore, req.url));
 });
