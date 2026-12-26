@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-26T21-30Z";
+var BUILD="2026-12-26T23-10Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 navigator.serviceWorker.addEventListener("controllerchange",function(){
   if(once||!had)return;
@@ -250,17 +250,33 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-26T21-30Z";
+  var BUILD="2026-12-26T23-10Z";
   var pill=null;
+  function hidePill(keepOff){
+    try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
+    pill=null;
+    if(keepOff){ try{ sessionStorage.setItem("omda-pill-off",BUILD); }catch(e){} }
+  }
   function showPill(build){
     var label = (typeof build === "string" && build.indexOf("—") >= 0) ? build : "في تحديث جديد للمنصة — دوس هنا";
     if(pill) return;
+    try{ if(sessionStorage.getItem("omda-pill-off")===BUILD) return; }catch(e){}
     pill=document.createElement("div");
     pill.setAttribute("dir","rtl");
-    pill.style.cssText="position:fixed;left:104px;right:12px;bottom:calc(62px + env(safe-area-inset-bottom));z-index:2147483000;background:#0e6b5f;color:#eaf7f4;border:1px solid #14897a;border-radius:14px;padding:10px 14px;font:inherit;font-size:15px;font-weight:700;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
-    pill.textContent=label;
-    pill.onclick=function(){ try{ pill.textContent="بحدّث…"; }catch(e){} hardReload(); };
+    pill.style.cssText="position:fixed;left:104px;right:12px;bottom:calc(62px + env(safe-area-inset-bottom));z-index:2147483000;background:#0e6b5f;color:#eaf7f4;border:1px solid #14897a;border-radius:14px;padding:10px 44px 10px 14px;font:inherit;font-size:15px;font-weight:700;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
+    var txt=document.createElement("span");
+    txt.textContent=label;
+    var x=document.createElement("button");
+    x.type="button";
+    x.setAttribute("aria-label","قفل التنبيه");
+    x.textContent="\u00d7";
+    x.style.cssText="position:absolute;left:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;border:1px solid #14897a;background:rgba(0,0,0,.25);color:#eaf7f4;font:inherit;font-size:19px;line-height:1;cursor:pointer";
+    x.onclick=function(ev){ try{ ev.stopPropagation(); }catch(e){} hidePill(true); };
+    pill.appendChild(txt);
+    pill.appendChild(x);
+    pill.onclick=function(){ try{ txt.textContent="بحدّث…"; }catch(e){} hardReload(); };
     document.body.appendChild(pill);
+    setTimeout(function(){ hidePill(false); },20000);
   }
   try{ window.omdaUpdateNotice = showPill; }catch(e){}
   try{ window.__omdaBuild = BUILD; document.documentElement.setAttribute("data-build", BUILD); }catch(e){}
