@@ -1,0 +1,257 @@
+/* منصة العمدة — طبقة التخزين (سجل لكل طالب)
+   ------------------------------------------------------------------
+   كل طالب ليه مفتاحه الخاص، والتعديل بيكتب سطر واحد بس بدل ما يعيد ترميز
+   كل الطلبة. القديم (٤ قطع sc-students.v4.x) بيفضل زي ما هو لحد ما الترحيل
+   يتأكد، وأي فشل بيرجع للقديم من غير ما يضيع حد.
+
+   واجهة الاستخدام:
+     OmdaStore.load()            -> { rows, source: 'v5' | 'v4' | 'empty' }
+     OmdaStore.saveAll(rows)     -> { written, removed, total }
+     OmdaStore.migrate()         -> { ok, count, why }
+     OmdaStore.rawAll()          -> rows  (للمزامنة والنسخ الاحتياطي)
+     OmdaStore.info()            -> { source, count, migrated, bytes }
+*/
+(function () {
+  'use strict';
+
+  /* الطبقة الجديدة شغالة: كل القراءة والكتابة بقت على سجل لكل طالب */
+  try { window.OmdaStoreUseV5 = true; } catch (e) {}
+
+  var V4 = ['sc-students.v4.0', 'sc-students.v4.1', 'sc-students.v4.2', 'sc-students.v4.3'];
+  var V3 = ['sc-students.v3.0', 'sc-students.v3.1', 'sc-students.v3.2', 'sc-students.v3.3'];
+  var IDX = 'sc-students.v5.idx';
+  var ROW = 'sc-students.v5.';
+  var FLAG = 'sc-students.v5.ok';
+
+  function ls() { try { return window.localStorage; } catch (e) { return null; } }
+  function get(k) { var L = ls(); try { return L ? L.getItem(k) : null; } catch (e) { return null; } }
+  function put(k, v) { var L = ls(); try { L.setItem(k, v); return true; } catch (e) { return false; } }
+  function del(k) { var L = ls(); try { L.removeItem(k); return true; } catch (e) { return false; } }
+
+  /* نفس صيغة التطبيق: "z:" + base64(deflate-raw) أو "j:" + نص عادي */
+  function hasZip() {
+    try { return typeof CompressionStream === 'function' && typeof DecompressionStream === 'function'; } catch (e) { return false; }
+  }
+  function b64enc(bytes) {
+    var s = '', i;
+    for (i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return btoa(s);
+  }
+  function b64dec(str) {
+    var bin = atob(str), out = new Uint8Array(bin.length), i;
+    for (i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function pack(obj) {
+    var text = JSON.stringify(obj);
+    if (!hasZip()) return Promise.resolve('j:' + text);
+    try {
+      var enc = new TextEncoder().encode(text);
+      var st = new Blob([enc]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      return new Response(st).arrayBuffer().then(function (buf) { return 'z:' + b64enc(new Uint8Array(buf)); });
+    } catch (e) { return Promise.resolve('j:' + text); }
+  }
+  function unpack(str) {
+    if (str == null) return Promise.resolve(null);
+    if (str.indexOf('j:') === 0) return Promise.resolve(str.slice(2));
+    if (str.indexOf('z:') !== 0) return Promise.resolve(str);
+    if (!hasZip()) return Promise.resolve(null);
+    try {
+      var bytes = b64dec(str.slice(2));
+      var st = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Response(st).text();
+    } catch (e) { return Promise.resolve(null); }
+  }
+
+  /* معرّف الطالب: العمود ٢٢ في السطر هو الـ sid، ولو فاضي بنعمله */
+  function looksLikeSid(s) {
+    return typeof s === 'string' && s.length >= 6 && s.length <= 40 && /^[A-Za-z0-9_-]+$/.test(s);
+  }
+  function hashOf(t) {
+    var h = 5381, i;
+    for (i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+  /* معرّف الطالب: العمود ٢٢ هو الـ sid. لو مش موجود أو مش شكله معرّف،
+     بنبني معرّف ثابت من الكود والاسم والتليفون — ثابت يعني نفس الطالب
+     بيفضل على نفس المفتاح بعد أي إعادة تحميل. */
+  function sidOf(row) {
+    if (!row) return '';
+    if (looksLikeSid(row[22])) return row[22];
+    return 'k' + hashOf([row[4], row[1], row[3], row[0]].map(function (x) { return String(x == null ? '' : x); }).join('|'));
+  }
+  function fingerprint(row) {
+    try { return JSON.stringify(row); } catch (e) { return ''; }
+  }
+
+  var snapshot = null;   /* آخر حالة اتكتبت: sid -> بصمة السطر */
+  var lastRows = null;   /* آخر صفوف اتقرت */
+
+  function readIndex() {
+    var raw = get(IDX);
+    if (!raw) return null;
+    try { var a = JSON.parse(raw); return Array.isArray(a) ? a : null; } catch (e) { return null; }
+  }
+
+  function readV5() {
+    var idx = readIndex();
+    if (!idx) return Promise.resolve(null);
+    return Promise.all(idx.map(function (sid) {
+      return unpack(get(ROW + sid)).then(function (txt) {
+        if (!txt) return null;
+        try { return JSON.parse(txt); } catch (e) { return null; }
+      });
+    })).then(function (rows) {
+      var out = rows.filter(Boolean);
+      return out.length ? out : null;
+    });
+  }
+
+  /* التطبيق بيخزن القطعة كقيمة JSON (بتبدأ بعلامة تنصيص)، بنفكها هنا */
+  function chunkText(v) {
+    if (!v) return '';
+    if (v.charAt(0) === '"') { try { var t = JSON.parse(v); return typeof t === 'string' ? t : v; } catch (e) { return v; } }
+    return v;
+  }
+  function readV4() {
+    var chunks = V4.map(function (k) { return chunkText(get(k) || ''); });
+    if (!chunks.some(function (c) { return c !== ''; })) return Promise.resolve(null);
+    return Promise.all(chunks.map(function (c) { return c ? unpack(c) : Promise.resolve(''); })).then(function (parts) {
+      var rows = [];
+      parts.forEach(function (p) {
+        if (!p) return;
+        try { JSON.parse(p).forEach(function (r) { if (r) rows.push(r); }); } catch (e) {}
+      });
+      return rows.length ? rows : null;
+    });
+  }
+
+  function readV3() {
+    var chunks = V3.map(function (k) { var v = chunkText(get(k) || ''); if (!v) return []; try { var a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch (e) { return []; } });
+    var flat = [].concat.apply([], chunks);
+    return flat.length ? flat : null;
+  }
+
+  function load() {
+    var flagged = get(FLAG) === '1';
+    return readV4().then(function (v4) {
+      /* الترحيل ما خلصش؟ القديم هو الحقيقة، ومفيش صفوف ناقصة بتتعرض */
+      if (!flagged && v4) { lastRows = v4; return { rows: v4, source: 'v4' }; }
+      return readV5().then(function (rows) {
+        if (rows) { lastRows = rows; snapshot = snapshotOf(rows); return { rows: rows, source: 'v5' }; }
+        if (v4) { lastRows = v4; return { rows: v4, source: 'v4' }; }
+        var v3 = readV3();
+        if (v3) { lastRows = v3; return { rows: v3, source: 'v3' }; }
+        lastRows = []; return { rows: [], source: 'empty' };
+      });
+    });
+  }
+
+  /* بنمسح أي كتابة ناقصة من محاولة ترحيل فاشلة، والقديم بيفضل مكانه */
+  function dropV5() {
+    var idx = readIndex() || [];
+    idx.forEach(function (sid) { del(ROW + sid); });
+    del(IDX);
+    del(FLAG);
+  }
+
+  function snapshotOf(rows) {
+    var m = {};
+    (rows || []).forEach(function (r) { m[sidOf(r)] = fingerprint(r); });
+    return m;
+  }
+
+  /* بيكتب الصفوف اللي اتغيرت بس، وبيشيل اللي اتمسح */
+  function saveAll(rows) {
+    rows = rows || [];
+    var base = snapshot || {};
+    var next = {};
+    var changed = [];
+    rows.forEach(function (r) {
+      var sid = sidOf(r), fp = fingerprint(r);
+      next[sid] = fp;
+      if (base[sid] !== fp) changed.push({ sid: sid, row: r });
+    });
+    var removed = Object.keys(base).filter(function (sid) { return !next[sid]; });
+
+    var membershipChanged = !get(IDX) || (function () {
+      var idx = readIndex() || [];
+      if (idx.length !== rows.length) return true;
+      var set = {}; rows.forEach(function (r) { set[sidOf(r)] = 1; });
+      return idx.some(function (s) { return !set[s]; });
+    })();
+
+    var jobs = changed.map(function (c) {
+      return pack(c.row).then(function (txt) { return put(ROW + c.sid, txt); });
+    });
+    removed.forEach(function (sid) { del(ROW + sid); });
+    if (membershipChanged) put(IDX, JSON.stringify(rows.map(sidOf)));
+
+    return Promise.all(jobs).then(function (results) {
+      var failed = results.filter(function (x) { return x === false; }).length;
+      if (failed) {
+        /* لو حتى سطر واحد فشل (مساحة خلصت مثلًا) مش بنحرّك البصمة،
+           عشان المحاولة الجاية تكتبه تاني ومفيش حد يضيع */
+        return { ok: false, written: changed.length - failed, failed: failed, removed: removed.length, total: rows.length };
+      }
+      snapshot = next; lastRows = rows;
+      return { ok: true, written: changed.length, failed: 0, removed: removed.length, total: rows.length };
+    });
+  }
+
+  /* نفس saveAll بس بتاخد طلبة التطبيق (كائنات) وتحولهم لصفوف الأول */
+  function saveStudents(students, toRow) {
+    var rows = (students || []).map(function (st) {
+      try { return toRow ? toRow(st) : st; } catch (e) { return st; }
+    });
+    return saveAll(rows);
+  }
+
+  /* الترحيل: من القديم للسجل الجديد، والقديم بيفضل مكانه */
+  function migrate() {
+    if (get(FLAG) === '1') return Promise.resolve({ ok: true, count: (readIndex() || []).length, why: 'already' });
+    return load().then(function (res) {
+      var rows = res.rows || [];
+      if (!rows.length) return { ok: true, count: 0, why: 'empty' };
+      snapshot = null;
+      return saveAll(rows).then(function (r) {
+        /* تحقق: نقرا اللي كتبناه ونقارن العدد والبصمات */
+        return readV5().then(function (back) {
+          var okCount = !!back && back.length === rows.length;
+          var a = okCount ? back.map(fingerprint).sort().join('|') : '';
+          var b = okCount ? rows.map(fingerprint).sort().join('|') : '';
+          var okFp = okCount && a === b;
+          if (!okCount || !okFp) { dropV5(); return { ok: false, count: back ? back.length : 0, why: 'verify_failed' }; }
+          put(FLAG, '1');
+          return { ok: true, count: rows.length, why: 'migrated' };
+        });
+      });
+    });
+  }
+
+  function rawAll() { return lastRows || []; }
+  function info() {
+    var idx = readIndex() || [];
+    var bytes = 0;
+    idx.forEach(function (sid) { var v = get(ROW + sid); if (v) bytes += v.length; });
+    var v4bytes = V4.reduce(function (a, k) { var v = get(k); return a + (v ? v.length : 0); }, 0);
+    return { source: idx.length ? 'v5' : (get(V4[0]) ? 'v4' : 'empty'), count: idx.length, migrated: get(FLAG) === '1', bytes: bytes, v4bytes: v4bytes };
+  }
+
+  /* الترحيل ما بيتفعّلش غير لما كل اللي بيقرا ويكتب يبقى على الطبقة الجديدة.
+     لحد ساعتها الدالة دي بترجع false وكل حاجة بتشتغل زي ما هي. */
+  function active() { try { return window.OmdaStoreUseV5 === true && get(FLAG) === '1'; } catch (e) { return false; } }
+  function migrated() { try { return get(FLAG) === '1'; } catch (e) { return false; } }
+  /* بتتنادى مرة عند فتح المنصة: لو الجهاز لسه على القديم، بترحّل في الخلفية */
+  function boot() {
+    /* ممنوع نرحّل قبل ما كل الكتابة تتحول للطبقة الجديدة،
+       وإلا الصفوف الجديدة تبقى قديمة والقديم هو اللي بيتكتب */
+    if (window.OmdaStoreUseV5 !== true) return Promise.resolve({ ok: false, why: 'not_enabled' });
+    if (get(FLAG) === '1') return Promise.resolve({ ok: true, why: 'already' });
+    var hasOld = V4.some(function (k) { return !!get(k); }) || V3.some(function (k) { return !!get(k); });
+    if (!hasOld) return Promise.resolve({ ok: true, why: 'nothing_to_migrate' });
+    return migrate();
+  }
+
+  window.OmdaStore = { load: load, saveAll: saveAll, saveStudents: saveStudents, migrate: migrate, boot: boot, rawAll: rawAll, info: info, sidOf: sidOf, pack: pack, unpack: unpack, active: active, migrated: migrated };
+})();
