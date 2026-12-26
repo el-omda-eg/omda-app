@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-26T20-45Z";
+var BUILD="2026-12-26T20-55Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 navigator.serviceWorker.addEventListener("controllerchange",function(){
   if(once||!had)return;
@@ -250,14 +250,14 @@ window.addEventListener("load",function(){
 ;
 
 (function(){
-  var BUILD="2026-12-26T20-45Z";
+  var BUILD="2026-12-26T20-55Z";
   var pill=null;
   function showPill(build){
     var label = (typeof build === "string" && build.indexOf("—") >= 0) ? build : "في تحديث جديد للمنصة — دوس هنا";
     if(pill) return;
     pill=document.createElement("div");
     pill.setAttribute("dir","rtl");
-    pill.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;background:#0e6b5f;color:#eaf7f4;border:1px solid #14897a;border-radius:14px;padding:10px 14px;font:inherit;font-size:15px;font-weight:700;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
+    pill.style.cssText="position:fixed;left:104px;right:12px;bottom:calc(62px + env(safe-area-inset-bottom));z-index:2147483000;background:#0e6b5f;color:#eaf7f4;border:1px solid #14897a;border-radius:14px;padding:10px 14px;font:inherit;font-size:15px;font-weight:700;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
     pill.textContent=label;
     pill.onclick=function(){ try{ pill.textContent="بحدّث…"; }catch(e){} hardReload(); };
     document.body.appendChild(pill);
