@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-26T21-25Z";
+var BUILD="2026-12-26T21-30Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 navigator.serviceWorker.addEventListener("controllerchange",function(){
   if(once||!had)return;
@@ -11,7 +11,7 @@ navigator.serviceWorker.addEventListener("controllerchange",function(){
   try{sessionStorage.setItem(k,BUILD)}catch(e4){}
   try{location.replace("./?b="+encodeURIComponent(BUILD))}catch(e){try{location.reload()}catch(e2){}}
 });
-window.addEventListener("load",function(){
+window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaStore.boot)window.OmdaStore.boot().catch(function(){})}catch(e0z){}
   navigator.serviceWorker.register("./sw.js?v="+encodeURIComponent(BUILD),{scope:"./",updateViaCache:"none"})
     .then(function(reg){try{reg.update()}catch(e){}}).catch(function(){});
 });
@@ -45,7 +45,7 @@ window.addEventListener("load",function(){
   };
   function wire(){
     var last=Number(get(NUDGE)||0);
-    if((!last||Date.now()-last>WEEK)&&get("sc-students.v4.0"))showBar(true);
+    if((!last||Date.now()-last>WEEK)&&(get("sc-students.v4.0")||get("sc-students.v5.idx")))showBar(true);
     var x=document.getElementById("omda-bk-x");
     if(x)x.onclick=function(){set(NUDGE,String(Date.now()));showBar(false)};
     var o=document.getElementById("omda-bk-open");
@@ -125,8 +125,8 @@ window.addEventListener("load",function(){
       var k=localStorage.key(i);
       if(k&&k.indexOf("sc-")===0&&!SKIP[k]){kv[k]=localStorage.getItem(k);n+=String(kv[k]).length}
     }
-    var st=kv["sc-students.v4.0"]||"";
-    if(n<120||st.length<10)return null;
+    var st=kv["sc-students.v4.0"]||"",st5=kv["sc-students.v5.idx"]||"";
+    if(n<120||(st.length<10&&st5.length<10))return null;
     return kv;
   }
   function sizeOf(kv){var n=0;for(var k in kv)if(kv.hasOwnProperty(k))n+=String(kv[k]).length;return n}
@@ -250,7 +250,7 @@ window.addEventListener("load",function(){
 ;
 
 (function(){
-  var BUILD="2026-12-26T21-25Z";
+  var BUILD="2026-12-26T21-30Z";
   var pill=null;
   function showPill(build){
     var label = (typeof build === "string" && build.indexOf("—") >= 0) ? build : "في تحديث جديد للمنصة — دوس هنا";
