@@ -775,7 +775,7 @@
   function fab() {
     if (document.getElementById('omda-sync-fab')) return;
     var b = el('button', {
-      id: 'omda-sync-fab', style: 'position:fixed;left:10px;bottom:96px;z-index:2147482000;width:44px;height:44px;' +
+      id: 'omda-sync-fab', style: 'position:fixed;left:10px;bottom:58px;z-index:2147482000;width:44px;height:44px;' +
         'border-radius:50%;border:1px solid #2dd4bf;background:rgba(6,26,29,.92);color:#5eead4;font-size:19px;cursor:pointer',
       text: '☁', title: 'مزامنة الأجهزة', onclick: open
     });
