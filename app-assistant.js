@@ -883,7 +883,7 @@
     if (document.getElementById('omda-ai-fab')) return;
     var b = el('button', {
       id: 'omda-ai-fab', title: 'المساعد الذكي',
-      style: 'position:fixed;left:60px;bottom:96px;z-index:2147482000;width:44px;height:44px;' +
+      style: 'position:fixed;left:60px;bottom:58px;z-index:2147482000;width:44px;height:44px;' +
         'border-radius:50%;border:1px solid #2dd4bf;background:rgba(6,26,29,.92);color:#5eead4;font-size:19px;cursor:pointer',
       text: '✨', onclick: open
     });
@@ -2131,7 +2131,7 @@
     if (!p && document.body) {
       p = el('div', {
         id: 'omda-voice-state', dir: 'rtl',
-        style: 'position:fixed;left:10px;bottom:152px;z-index:2147482001;max-width:62vw;padding:6px 10px;' +
+        style: 'position:fixed;left:10px;bottom:110px;z-index:2147482001;max-width:62vw;padding:6px 10px;' +
           'border-radius:999px;font:inherit;font-size:12px;line-height:1.45;display:none;direction:rtl;' +
           'background:rgba(6,26,29,.95);border:1px solid #2dd4bf;color:#5eead4;cursor:pointer',
         onclick: open
@@ -2869,7 +2869,7 @@
     if (document.getElementById('omda-voice-fab')) return;
     var b = el('button', {
       id: 'omda-voice-fab', title: 'المساعد',
-      style: 'position:fixed;left:110px;bottom:96px;z-index:2147482000;width:44px;height:44px;' +
+      style: 'position:fixed;left:110px;bottom:58px;z-index:2147482000;width:44px;height:44px;' +
         'border-radius:50%;border:1px solid #2dd4bf;background:rgba(6,26,29,.92);color:#5eead4;font-size:18px;cursor:pointer',
       text: '🎤', onclick: function () { open(); }
     });
