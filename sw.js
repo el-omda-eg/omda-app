@@ -12,6 +12,7 @@ var CORE = [
   './manifest.json',
   './styles.css' + V,
   './app-00.js' + V,
+  './app-seal.js' + V,
   './app-react.js' + V,
   './app-core.js' + V,
   './app-sync.js' + V,
