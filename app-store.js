@@ -15,7 +15,7 @@
   'use strict';
 
   /* الطبقة الجديدة شغالة: كل القراءة والكتابة بقت على سجل لكل طالب */
-  try { window.OmdaStoreUseV5 = true; } catch (e) {}
+  try { window.OmdaStoreUseV5 = false; } catch (e) {}
 
   var V4 = ['sc-students.v4.0', 'sc-students.v4.1', 'sc-students.v4.2', 'sc-students.v4.3'];
   var V3 = ['sc-students.v3.0', 'sc-students.v3.1', 'sc-students.v3.2', 'sc-students.v3.3'];
@@ -96,12 +96,18 @@
   function readV5() {
     var idx = readIndex();
     if (!idx) return Promise.resolve(null);
-    return Promise.all(idx.map(function (sid) {
-      return unpack(get(ROW + sid)).then(function (txt) {
-        if (!txt) return null;
-        try { return JSON.parse(txt); } catch (e) { return null; }
-      });
-    })).then(function (rows) {
+    /* قراءة على دفعات: ٥٠٠٠ فك ضغط مرة واحدة بيعلّق الصفحة */
+    function readBatch(i, acc) {
+      if (i >= idx.length) return Promise.resolve(acc);
+      var slice = idx.slice(i, i + 25);
+      return Promise.all(slice.map(function (sid) {
+        return unpack(get(ROW + sid)).then(function (txt) {
+          if (!txt) return null;
+          try { return JSON.parse(txt); } catch (e) { return null; }
+        });
+      })).then(function (rows) { return readBatch(i + 25, acc.concat(rows)); });
+    }
+    return readBatch(0, []).then(function (rows) {
       var out = rows.filter(Boolean);
       return out.length ? out : null;
     });
@@ -181,13 +187,18 @@
       return idx.some(function (s) { return !set[s]; });
     })();
 
-    var jobs = changed.map(function (c) {
-      return pack(c.row).then(function (txt) { return put(ROW + c.sid, txt); });
-    });
+    /* بنكتب على دفعات صغيرة: ٥٠٠٠ سطر مرة واحدة بيفجّر الذاكرة في المتصفح */
+    function writeBatch(list, i, acc) {
+      if (i >= list.length) return Promise.resolve(acc);
+      var slice = list.slice(i, i + 25);
+      return Promise.all(slice.map(function (c) {
+        return pack(c.row).then(function (txt) { return put(ROW + c.sid, txt); });
+      })).then(function (res) { return writeBatch(list, i + 25, acc.concat(res)); });
+    }
     removed.forEach(function (sid) { del(ROW + sid); });
     if (membershipChanged) put(IDX, JSON.stringify(rows.map(sidOf)));
 
-    return Promise.all(jobs).then(function (results) {
+    return writeBatch(changed, 0, []).then(function (results) {
       var failed = results.filter(function (x) { return x === false; }).length;
       if (failed) {
         /* لو حتى سطر واحد فشل (مساحة خلصت مثلًا) مش بنحرّك البصمة،
