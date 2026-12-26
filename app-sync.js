@@ -692,7 +692,7 @@
         });
       }
     }));
-    root.appendChild(note('لو شاشة المساعد الذكي قالتلك «السيرفر قديم»، انسخ الكود ده والصقه في Apps Script وانشر نسخة جديدة.'));
+    
     root.appendChild(copyOut2);
     root.appendChild(el('button', {
       style: BTN + ';border-color:#64748b;color:#94a3b8', text: 'فصل الجهاز ده',
