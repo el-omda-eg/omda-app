@@ -263,13 +263,21 @@
         var out = { pulled: pulled, pushed: 0, conflicts: (res.rejects || []).length, changed: changed || pulled > 0 };
         var chain = Promise.resolve({ rev: res.rev });
         if (pushRows.length) {
-          chain = authed({ action: 'push', rows: pushRows }).then(function (pr) {
-            if (pr && pr.ok) {
-              out.pushed = pr.applied || 0;
-              pushRows.forEach(function (r) { ts[r.sid + ':t'] = r.t; });
-            }
-            return { rev: (pr && pr.rev) || res.rev };
-          });
+          /* البوابة بترفض أكتر من ٤٠٠ سطر في الطلب الواحد، فبنرفع على دفعات */
+          var batches = [];
+          for (var bi = 0; bi < pushRows.length; bi += 400) batches.push(pushRows.slice(bi, bi + 400));
+          chain = batches.reduce(function (prev, batch) {
+            return prev.then(function (acc) {
+              return authed({ action: 'push', rows: batch }).then(function (pr) {
+                if (pr && pr.ok) {
+                  out.pushed = (out.pushed || 0) + (pr.applied || 0);
+                  batch.forEach(function (r) { ts[r.sid + ':t'] = r.t; });
+                  return { rev: pr.rev || acc.rev, rejected: pr.rejects || [] };
+                }
+                return { rev: acc.rev, failed: true };
+              });
+            });
+          }, Promise.resolve({ rev: res.rev }));
         }
         return chain.then(function (after) {
           lsSet(TS_KEY, ts);
