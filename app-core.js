@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T01-00Z";
+var BUILD="2026-12-28T02-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T01-00Z";
+  var BUILD="2026-12-28T02-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
@@ -363,6 +363,30 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
     if (p && off) p.style.display = 'none';
     var bar = document.getElementById('omda-bk-bar');
     if (bar) bar.style.setProperty('display', (off || !isOwner()) ? 'none' : 'flex', 'important');
+    hideMsg();
+  }
+
+  /* جهاز المساعد مبيوصلش لرسالة لطالب ولا لولي أمر: الأزرار بتتشال من الشاشة */
+  var MSG_TXT = /رسالة لولي الأمر|رسالة للطالب|ابعت الكارت|رسايل المجموعة|افتح واتساب/;
+  var hid = [];
+  function hideMsg() {
+    if (isOwner()) {
+      for (var k = 0; k < hid.length; k++) { if (hid[k] && hid[k].style) hid[k].style.removeProperty('display'); }
+      hid.length = 0;
+      return;
+    }
+    if (!MSG_TXT) return;
+    var n = document.querySelectorAll('a[href],button,[role="button"]');
+    for (var i = 0; i < n.length; i++) {
+      var el = n[i];
+      var href = (el.getAttribute && el.getAttribute('href')) || '';
+      var hit = /^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com|whatsapp:)/i.test(href);
+      if (!hit) {
+        var t = (el.textContent || '').trim();
+        hit = !!t && t.length <= 40 && MSG_TXT.test(t);
+      }
+      if (hit) { el.style.setProperty('display', 'none', 'important'); if (hid.indexOf(el) < 0) hid.push(el); }
+    }
   }
 
   function add(b) { if (b && els.indexOf(b) < 0) els.push(b); apply(); }
@@ -385,7 +409,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
   }
 
   /* الشاشات اللي مبتفتحش غير على جهاز المالك */
-  var BLOCK = /نسخة احتياطية|نسخ احتياطي|استرجاع|استعادة|الأجهزة|الاجهزه|جهاز جديد|دعوة|كود دعوة|المزامنة|مزامنة|السحابة|الخادم|المفتاح|امسح كل الطلبة|مسح الطلبة/;
+  var BLOCK = /نسخة احتياطية|نسخ احتياطي|استرجاع|استعادة|الأجهزة|الاجهزه|جهاز جديد|دعوة|كود دعوة|المزامنة|مزامنة|السحابة|الخادم|المفتاح|امسح كل الطلبة|مسح الطلبة|رسالة لولي الأمر|رسالة للطالب|ابعت الكارت|رسايل المجموعة|افتح واتساب/;
 
   document.addEventListener('click', function (ev) {
     if (isOwner()) return;
