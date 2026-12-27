@@ -604,6 +604,11 @@
       }
     }));
 
+    var nameIn = null;
+    if (c.admin !== false) {
+      nameIn = el('input', { style: INP, placeholder: 'اسم الجهاز (مثال: تليفون سارة)', maxLength: 40 });
+      root.appendChild(nameIn);
+    }
     if (c.admin !== false) root.appendChild(el('button', {
       style: BTN, text: 'إضافة جهاز',
       onclick: function () {
@@ -611,8 +616,9 @@
         makeInvite().then(function (r) {
           out.innerHTML = '';
           if (!r.ok) { out.appendChild(msg('الكود بيتعمل من جهاز محمد الأساسي بس.', false)); return; }
+          var devName = String((nameIn && nameIn.value) || '').trim() || 'جهاز مساعد';
           var link = '';
-          try { link = PLATFORM_URL + '#join=' + encodeURIComponent(btoa(String((cfg() || {}).url || ''))); } catch (e) { link = PLATFORM_URL; }
+          try { link = PLATFORM_URL + '#join=' + encodeURIComponent(btoa(String((cfg() || {}).url || ''))) + '&n=' + encodeURIComponent(devName); } catch (e) { link = PLATFORM_URL; }
           out.appendChild(note('الرابط:'));
           out.appendChild(el('div', { style: 'font-size:12px;direction:ltr;text-align:left;word-break:break-all;color:#9fe8dc', text: link }));
           out.appendChild(el('button', { style: BTN2, text: 'انسخ الرابط', onclick: function () { copyText(link).then(function () { out.appendChild(msg('اتنسخ ✓', true)); }).catch(function () { out.appendChild(msg('مقدرتش أنسخ — انسخه بإيدك من فوق.', false)); }); } }));
