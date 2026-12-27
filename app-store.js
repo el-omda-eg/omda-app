@@ -180,10 +180,27 @@
     return m;
   }
 
+  /* صفوف جت من المزامنة والصفحة لسه مش شايفاها: بنضمها لأي حفظ جاي من التطبيق
+     عشان متمسحش من المخزن قبل ما الصفحة تعمل تحديث. */
+  function withPulled(rows) {
+    var pend = null;
+    try { pend = window.__omdaPulledRows; } catch (e) { pend = null; }
+    if (!pend || !pend.length) return rows;
+    var have = {};
+    rows.forEach(function (r) { try { have[sidOf(r)] = 1; } catch (e) {} });
+    var out = rows.slice();
+    pend.forEach(function (r) {
+      var s = '';
+      try { s = sidOf(r); } catch (e) { s = ''; }
+      if (s && !have[s]) { out.push(r); have[s] = 1; }
+    });
+    return out;
+  }
+
   /* بيكتب الصفوف اللي اتغيرت بس، وبيشيل اللي اتمسح */
   function saveAll(rows) {
     if (window.OmdaIDB && window.OmdaIDB.ready()) return saveAllIDB(rows);
-    rows = rows || [];
+    rows = withPulled(rows || []);
     var base = snapshot || {};
     var next = {};
     var changed = [];
@@ -227,7 +244,7 @@
   /* كتابة على المخزن الكبير: بنكتب اللي اتغير بس، ولو فشلت أي كتابة
      البصمة مابتتقدمش فالمحاولة الجاية بتعيد اللي ناقص */
   function saveAllIDB(rows) {
-    rows = rows || [];
+    rows = withPulled(rows || []);
     var base = snapshot || {};
     var next = {}, changed = [];
     rows.forEach(function (r) {
