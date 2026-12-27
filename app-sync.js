@@ -235,6 +235,7 @@
         var index = {};
         merged.forEach(function (row, i) { if (Array.isArray(row) && row[22]) index[row[22]] = i; });
         var pulled = 0;
+        var addedRows = [];
         Object.keys(serverRows).forEach(function (sid) {
           var s = serverRows[sid];
           var localT = ts[sid + ':t'] || 0;
@@ -244,7 +245,7 @@
           if (!Array.isArray(row)) return;
           row[22] = sid;
           row[23] = s.del || '';
-          if (index[sid] === undefined) { merged.push(row); index[sid] = merged.length - 1; }
+          if (index[sid] === undefined) { merged.push(row); index[sid] = merged.length - 1; addedRows.push(row); }
           else merged[index[sid]] = row;
           ts[sid] = s.json ? null : ts[sid];
           ts[sid + ':t'] = s.t;
@@ -288,6 +289,11 @@
           next.serverCount = res.serverCount || 0;
           saveCfg(next);
           if (!out.changed) return out;
+          /* الصفوف اللي جت من السيرفر ومش في ذاكرة الصفحة: بنسجلها هنا عشان
+             أي حفظ من التطبيق قبل الريفريش ما يمسحهاش من المخزن. */
+          try {
+            if (addedRows.length) window.__omdaPulledRows = (window.__omdaPulledRows || []).concat(addedRows);
+          } catch (e) {}
           return writeRows(merged).then(function (ok) {
             out.written = ok;
             if (ok) out.reload = true;
