@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T03-00Z";
+var BUILD="2026-12-28T04-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T03-00Z";
+  var BUILD="2026-12-28T04-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
@@ -439,7 +439,69 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
   }
 
   try { new MutationObserver(function () { setTimeout(apply, 30); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  /* جهاز المساعد: بيفتح رابط الدعوة ويلاقي شاشة باسورد بس، من غير كود جهاز ولا سحابة */
+  function joinTarget() {
+    try {
+      var m = String(location.hash || '').match(/[#&]join=([^&]+)/);
+      if (!m) return '';
+      return decodeURIComponent(atob(decodeURIComponent(m[1])));
+    } catch (e) { return ''; }
+  }
+  function joinGate() {
+    var target = joinTarget();
+    if (!target) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'omda-join';
+    wrap.setAttribute('dir', 'rtl');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#061a1d;color:#f2fbfa;display:flex;align-items:center;justify-content:center;padding:24px';
+    var card = document.createElement('div');
+    card.style.cssText = 'width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px';
+    var h = document.createElement('div');
+    h.style.cssText = 'font-size:1.6rem;font-weight:800;text-align:center';
+    h.textContent = 'ربط الجهاز';
+    var p1 = document.createElement('p');
+    p1.style.cssText = 'text-align:center;color:#a9c9c6;margin:0';
+    p1.textContent = 'اكتب الباسورد اللي وصلك';
+    var inp = document.createElement('input');
+    inp.type = 'password';
+    inp.dir = 'ltr';
+    inp.setAttribute('aria-label', 'الباسورد');
+    inp.setAttribute('placeholder', 'الباسورد');
+    inp.style.cssText = 'height:48px;border-radius:10px;border:1px solid rgba(94,234,212,.35);background:rgba(255,255,255,.08);color:#f2fbfa;font-size:1.2rem;text-align:center;letter-spacing:4px';
+    var err = document.createElement('p');
+    err.style.cssText = 'color:#ff8a80;text-align:center;margin:0;min-height:20px';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'دخول';
+    btn.style.cssText = 'height:52px;border-radius:12px;border:0;background:#2dd4bf;color:#04211f;font-size:1.15rem;font-weight:800';
+    var busy = false;
+    btn.onclick = function () {
+      if (busy) return;
+      var S = window.OmdaSync;
+      if (!S || !S.joinVault) { err.textContent = 'الصفحة لسه بتحمل، جرب تاني.'; return; }
+      busy = true;
+      err.textContent = '';
+      S.joinVault(target, String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), 'جهاز مساعد')
+        .then(function () {
+          try { sessionStorage.setItem('omda-unlocked', '1'); } catch (e) {}
+          try { location.replace(location.pathname + location.search); } catch (e) { location.hash = ''; location.reload(); }
+        })
+        .catch(function (e) {
+          busy = false;
+          var m = (e && e.message) || '';
+          err.textContent = m === 'invite_invalid' ? 'الباسورد مش صح أو مستعمل.'
+            : m === 'invite_expired' ? 'الباسورد انتهى — اطلب واحد جديد من محمد.'
+            : m === 'invite_required' ? 'اكتب الباسورد.'
+            : 'مقدرتش أربط الجهاز، جرب تاني.';
+        });
+    };
+    inp.onkeydown = function (ev) { if (ev.key === 'Enter') btn.onclick(); };
+    card.appendChild(h); card.appendChild(p1); card.appendChild(inp); card.appendChild(err); card.appendChild(btn);
+    wrap.appendChild(card);
+    document.body.appendChild(wrap);
+  }
+
   window.OmdaGate = { add: add, apply: apply, locked: locked, isOwner: isOwner, refreshOwner: refreshOwner, toast: toast };
-  document.addEventListener('DOMContentLoaded', function () { setTimeout(refreshOwner, 900); });
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(joinGate, 400); setTimeout(refreshOwner, 900); });
   setTimeout(refreshOwner, 1600);
 })();
