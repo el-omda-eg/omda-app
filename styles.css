@@ -368,9 +368,31 @@ a.sc-student-btn, a.sc-student-btn:visited { display: inline-flex; align-items: 
 .sc-sync-syncing .sc-sync-dot { background: #5eead4 !important; }
 .sc-sync-pending { color: #9fe8dc !important; border-color: rgba(94, 234, 212, 0.45) !important; }
 .sc-sync-pending .sc-sync-dot { background: #5eead4 !important; }
-.sc-flash-att, .sc-flash-hw, .sc-flash-grade { background: rgba(94, 234, 212, 0.30) !important; }
-.sc-flash-pay { background: rgba(94, 234, 212, 0.42) !important; }
-.sc-flash-hwoff { background: rgba(94, 234, 212, 0.16) !important; }
+/* كارت التأكيد أزرق (طلب محمد) — والباقي على التركواز */
+.sc-flash-att, .sc-flash-hw, .sc-flash-grade {
+  background: rgba(37, 99, 235, 0.30) !important;
+  border: 1px solid rgba(96, 165, 250, 0.60) !important;
+  color: #fff !important;
+}
+.sc-flash-pay {
+  background: rgba(37, 99, 235, 0.40) !important;
+  border: 1px solid rgba(96, 165, 250, 0.68) !important;
+  color: #fff !important;
+}
+.sc-flash-hwoff {
+  background: rgba(37, 99, 235, 0.18) !important;
+  border: 1px solid rgba(96, 165, 250, 0.42) !important;
+  color: #fff !important;
+}
+.sc-flash-unpaid {
+  border: 2px solid #ef4444 !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45) !important;
+}
+.sc-flash .sc-undo-att {
+  color: #fff !important;
+  border: 1px solid rgba(147, 197, 253, 0.85) !important;
+  background: rgba(37, 99, 235, 0.45) !important;
+}
 .sc-gm-btn.sc-gm-done { background: linear-gradient(135deg, #14b8a6, #0f766e) !important; opacity: .72; }
 
 .sc-week-now + .sc-field {
