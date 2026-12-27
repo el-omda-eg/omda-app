@@ -17,7 +17,7 @@ var T_STU = '_omda_students';
 var T_META = '_omda_meta';
 var SCHEMA = 1;
 /* رقم نسخة البوابة: الصفحة بتقارنه عشان تعرف إن السيرفر عنده المساعد الذكي */
-var GW_VER = 'ai-2';
+var GW_VER = 'ai-3';
 
 function doPost(e) {
   var res;
@@ -169,12 +169,62 @@ function handle_(req) {
     if (a === 'invite') return invite_(req);
     if (a === 'devices') return devicesAction_(req);
     if (a === 'revoke') return revoke_(req);
+    if (a === 'groupLink') return groupLink_(req);
+    if (a === 'cardGet') return cardGet_(req);
     if (a === 'sync') return sync_(req);
     if (a === 'push') return push_(req);
     return { ok: false, error: 'unknown_action' };
   } finally {
     lock.releaseLock();
   }
+}
+
+/* لينك كارت المجموعة: توكن عشوائي مربوط باسم المجموعة، بيتجدد من جهاز المالك */
+function groupLink_(req) {
+  var me = auth_(req);
+  if (!me || !me.isAdmin) return { ok: false, error: 'not_admin' };
+  var g = String(req.group || '').replace(/\s+/g, ' ').trim();
+  var tok = String(req.token || '').replace(/[^A-Za-z0-9]/g, '');
+  if (!g || tok.length < 16) return { ok: false, error: 'bad_request' };
+  var oldTok = String(metaGet_('gl:' + g, '') || '');
+  if (oldTok) metaSet_('gl_tok:' + oldTok, '');
+  metaSet_('gl:' + g, tok);
+  metaSet_('gl_tok:' + tok, g);
+  return { ok: true, token: tok };
+}
+
+/* سؤال واحد عن طالب واحد: الأربعة لازم يطابقوا، وإلا مفيش أي حاجة ترجع */
+function cardGet_(req) {
+  var tok = String(req.token || '').replace(/[^A-Za-z0-9]/g, '');
+  if (!tok) return { ok: true, card: null };
+  var g = String(metaGet_('gl_tok:' + tok, '') || '');
+  if (!g) return { ok: true, card: null };
+  var dig = function (v) { return String(v == null ? '' : v).replace(/[^0-9]/g, '').replace(/^0+/, ''); };
+  var nm = function (v) {
+    return String(v == null ? '' : v)
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[\u0622\u0623\u0625]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+  var roll = dig(req.roll), phone = dig(req.phone), parent = dig(req.parent), name = nm(req.name);
+  if (!roll || !phone || !parent || !name) return { ok: true, card: null };
+  var r = rows_(T_STU);
+  for (var i = 0; i < r.length; i++) {
+    if (String(r[i][5] || '') !== '') continue;
+    var j;
+    try { j = JSON.parse(String(r[i][1] || '{}')); } catch (e) { continue; }
+    if (!j || typeof j !== 'object') continue;
+    if (String(j.group || '').replace(/\s+/g, ' ').trim() !== g) continue;
+    if (dig(j.roll || j.code) !== roll) continue;
+    if (dig(j.phone) !== phone) continue;
+    if (dig(j.parent) !== parent) continue;
+    if (nm(j.name) !== name) continue;
+    return { ok: true, card: { name: String(j.name || ''), roll: String(j.roll || ''), code: String(j.code || j.roll || ''), grade: String(j.grade || ''), group: String(j.group || ''), sid: String(j.sid || '') } };
+  }
+  return { ok: true, card: null };
 }
 
 function hello_() {
@@ -531,7 +581,7 @@ function aiPlan_(req) {
 function aiPlanCall_(key, model, text, hint) {
   var groups = (hint.groups || []).slice(0, 40).join(' | ');
   var prompt = [
-    'انت بتحوّل كلام مدرس رياضيات مصري (عامية) لأمر على منصة تسجيل طلبة.',
+    'انت بتحوّل كلام مدرس رياضيات مصري (عامية) لأمر على منصة تسجيل طلبة.\n    الكلام بييجي بالعامية المصرية اليومية زي ما المدرس بيتكلم عادي: «كام واحد في مجموعة ب»، «مين متأخر في الفلوس»، «هاتلي طالب ٣٠»، «مين مدفعش»، «بيانات كريم».\n    افهم العامية زي ما هي، وماتطلبش من المدرس يعيد صياغة كلامه بالفصحى ولا بصيغة معينة.',
     'رجّع JSON بس، من غير أي كلام قبله أو بعده، بالشكل ده بالظبط:',
     '{"action":"add|grades|lookup|read|att|pay|answer|none","code":"","name":"","phone":"","parent":"","group":"","grade":"","hw":"","exam":"","present":true,"ask":""}',
     'المعاني:',
@@ -555,7 +605,7 @@ function aiPlanCall_(key, model, text, hint) {
     '- «كام طالب في مجموعة ب» = answer.',
     '- «مين متأخر في المصاريف» = answer.',
     'لو الطالب اتسمى بالاسم بس: حط الاسم في name وسيب code فاضي — متخمنش كود.',
-    'grade: "1" أو "2" أو "3" لو الصف اتقال (الأول/الثاني/الثالث الإعدادي).',
+    'grade: "1" أو "2" أو "3" لو الصف اتقال (الأول/الثاني/الثالث الثانوي).',
     'المجموعات الموجودة: ' + (groups || '(مفيش)'),
     'قواعد: متخمنش اسم أو رقم مش متقال. لو الكلام مش واضح رجّع none.',
     'كلام المدرس: "' + text + '"'
