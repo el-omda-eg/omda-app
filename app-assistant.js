@@ -453,7 +453,18 @@
     var info = state.info || {};
     var body = [];
 
-    body.push(note('صوّر الكشف بخط واضح، والمساعد يضيف الطلبة في المنصة بنفسه — مفيش لصق.'));
+    body.push(note('اسأل عن أي حاجة في المنصة', P));
+    var askInp = el('input', { style: INP, placeholder: 'كام واحد في مجموعة قياس؟ مين متأخر في الفلوس؟ هاتلي طالب 30' });
+    body.push(askInp);
+    body.push(el('button', {
+      style: BTN, text: 'اسأل',
+      onclick: function () {
+        var v = askInp.value.trim(); if (!v) return;
+        close();
+        if (window.OmdaVoice && window.OmdaVoice.ask) window.OmdaVoice.ask(v);
+      }
+    }));
+    body.push(note('أو صوّر الكشف بخط واضح، والمساعد يضيف الطلبة في المنصة بنفسه — مفيش لصق.'));
     body.push(el('div', { style: 'display:flex;gap:8px' }, [
       el('button', {
         style: (state.mode === 'students' ? BTN2 : BTN) + ';flex:1',
@@ -1436,7 +1447,17 @@
   }
 
   /* بيرجع {text, list} أو null لو مش سؤال عن المنصة */
+  function plainRows(list) {
+    return (list || []).map(function (s0) {
+      return { plain: true, name: (s0.name || 'بدون اسم') + ' — كشف ' + (s0.roll || '—') + (s0.group ? (' · مجموعة ' + s0.group) : '') };
+    });
+  }
   function answerLocal(rawText) {
+    var a0 = answerLocalRaw(rawText);
+    if (a0) a0.grounded = true;
+    return a0;
+  }
+  function answerLocalRaw(rawText) {
     var t = norm(wordsToDigits(rawText));
     var l = list();
     var g = groupFrom(t, l);
@@ -1448,21 +1469,21 @@
       return null;
     }
 
-    if (/(كام|عدد)\s*(?:ال)?(?:طالب|طبه|طلبه|تلاميذ|تلميذ)/.test(t)) {
+    if (/(كام|عدد)\s*(?:ال)?(?:طالب|طبه|طلبه|تلاميذ|تلميذ|واحد|حد|نفر)/.test(t) || (/(كام|عدد)/.test(t) && g)) {
       var gr = gradeNum(t);
       var sub = l.filter(function (s) {
         if (g && String(s.group || '').trim() !== g) return false;
         if (gr && String(s.grade || '') !== gr) return false;
         return true;
       });
-      if (g) return { text: gLabel(g) + ' فيها ' + students(sub.length) + '.', list: sub };
-      if (gr) return { text: (GRADES[gr] || '') + ': ' + students(sub.length) + '.', list: sub };
+      if (g) return { text: gLabel(g) + ' فيها ' + students(sub.length) + '.', list: plainRows(sub) };
+      if (gr) return { text: (GRADES[gr] || '') + ': ' + students(sub.length) + '.', list: plainRows(sub) };
       var parts = [];
       ['1', '2', '3'].forEach(function (k) {
         var n = l.filter(function (s) { return String(s.grade || '') === k; }).length;
         if (n) parts.push((GRADES[k] || '').replace('الصف ', '') + ': ' + allowN(n));
       });
-      return { text: 'عندك ' + students(l.length) + ' على المنصة' + (parts.length ? ('، منهم ' + parts.join(' و ')) : '') + '.', list: l };
+      return { text: 'عندك ' + students(l.length) + ' على المنصة' + (parts.length ? ('، منهم ' + parts.join(' و ')) : '') + '.', list: plainRows(l) };
     }
 
     if (/(?:ايه|ال|كل)?\s*المجموعات|قولي المجموعات|مجموعات ايه/.test(t) && !/مين في/.test(t)) {
@@ -1485,12 +1506,31 @@
       return { text: gLabel(g) + ' فيها ' + students(mem.length) + ':', list: mem };
     }
 
+    var tDig = lat(t).replace(/[^0-9]/g, '');
+    if (/(هاتلي|هات|جيبلي|جيب|وريني|بيانات|كشف|ملف|مين)/.test(t) && tDig) {
+      var sL = null;
+      var exact = l.filter(function (s0) { return String(s0.roll || '').trim() === tDig; });
+      if (!exact.length) exact = l.filter(function (s0) { return String(s0.code || '').trim() === tDig; });
+      if (exact.length) sL = exact[0];
+      if (!sL) { try { sL = findStudent(l, tDig); } catch (e) { sL = null; } }
+      if (!sL || !sL.name) { try { var rs0 = resolveStudent(t); sL = (rs0 && rs0.hits && rs0.hits.length === 1) ? rs0.hits[0] : null; } catch (e2) { sL = null; } }
+      if (sL) {
+        var lineL = (sL.name || 'بدون اسم') + ' — كشف ' + (sL.roll || '—') + ' · كود ' + (sL.code || '—') +
+          ' · ' + (sL.group ? ('مجموعة ' + sL.group) : 'بدون مجموعة') +
+          ' · حضور ' + allowN(attCount(sL)) + ' حصة' +
+          ' · ' + (paidMonths(sL) ? ('دفع ' + allowN(paidMonths(sL)) + ' شهر') : 'مدفوعش');
+        return { text: lineL, list: [] };
+      }
+      return { text: 'مفيش طالب بالكشف ده.' };
+    }
+
     if (/مدفعش|مدفعوش|متاخر|متأخر|مش دافع|لسه مدفع/.test(t)) {
       var un = l.filter(function (s) {
         return (!g || String(s.group || '').trim() === g) && paidMonths(s) === 0;
       });
       if (!un.length) return { text: 'تمام — مفيش حد متأخر في المصاريف' + (g ? (' في مجموعة ' + g) : '') + '.' };
-      return { text: 'لسه ' + students(un.length) + ' مدفعوش المصاريف' + (g ? (' في مجموعة ' + g) : '') + ':', list: un };
+      return { text: 'لسه ' + students(un.length) + ' مدفعوش المصاريف' + (g ? (' في مجموعة ' + g) : '') + ':',
+               list: un.map(function (s0) { return { plain: true, name: (s0.name || 'بدون اسم') + ' — ' + (s0.group ? ('مجموعة ' + s0.group) : 'بدون مجموعة') + ' — كشف ' + (s0.roll || '—') }; }) };
     }
 
     if (/مين دفع|دفعوا|كام واحد دفع/.test(t)) {
@@ -1860,11 +1900,15 @@
   }
 
   function answerCard(a) {
-    var out = [note(emit(a.text), P)];
+    /* الإجابات اللي بتتبني من صفوف الجهاز نفسها مش محتاجة فلتر الأرقام
+       (الفلتر شغال عشان يمنع الموديل يخترع كود أو درجة، مش عشان يمنع بياناتنا) */
+    var g0 = a && a.grounded === true;
+    var out = [note(g0 ? String(a.text == null ? '' : a.text) : emit(a.text), P)];
     (a.list || []).slice(0, 12).forEach(function (s) {
-      if (s.plain) { out.push(note('• ' + emit(s.name), P)); return; }
-      out.push(note(emit('• ' + (s.name || 'بدون اسم') + ' — كود ' + allowN(s.code || '—') +
-        ' · حضور ' + allowN(attCount(s)) + ' · ' + (paidMonths(s) ? ('دفع ' + allowN(paidMonths(s)) + ' شهر') : 'مدفوعش')), P));
+      if (s.plain) { out.push(note('• ' + (g0 ? String(s.name == null ? '' : s.name) : emit(s.name)), P)); return; }
+      var line0 = '• ' + (s.name || 'بدون اسم') + ' — كود ' + allowN(s.code || '—') +
+        ' · حضور ' + allowN(attCount(s)) + ' · ' + (paidMonths(s) ? ('دفع ' + allowN(paidMonths(s)) + ' شهر') : 'مدفوعش');
+      out.push(note(g0 ? line0 : emit(line0), P));
     });
     if ((a.list || []).length > 12) out.push(note(emit('وفيه ' + allowN(a.list.length - 12) + ' كمان.'), SM));
     return card(out);
@@ -2059,7 +2103,7 @@
   /* =====================================================================
      السماع — بيبدأ لوحده، وبيستنى سكتة حقيقية قبل ما ينهي الدور
      ===================================================================== */
-  function SR() { return window.SpeechRecognition || window.webkitSpeechRecognition; }
+  function SR() { return null; /* التعرف على الكلام اتشال خلاص */ }
 
   var L = {
     state: 'idle', why: '', rec: null, want: false, wakeMode: true,
@@ -2098,16 +2142,7 @@
   } catch (e) {}
 
   /* المؤشر الصغير — بيبان دايمًا وبيقول الحقيقة */
-  function stateLine() {
-    if (L.state === 'denied') return '🔇 المايك مقفول — دوس واسمح';
-    if (L.state === 'unsupported') return '⌨️ الكلام مش مدعوم — اكتب';
-    if (L.state === 'paused') return '⏸️ السماع وقف — المنصة في الخلفية';
-    if (L.state === 'error') return '🔇 السماع وقف — دوس تشغّله';
-    if (L.state === 'starting') return '🎙️ بجهّز المايك…';
-    if (L.state === 'listening') return L.wakeMode ? ('🎙️ بيسمع — قول «' + getWake() + '»') : '🔴 بسمعك…';
-    if (L.state === 'locked') return '';
-    return '🎤 المساعد جاهز';
-  }
+  function stateLine() { return ""; }
   function stateColor() {
     if (L.state === 'denied' || L.state === 'error') return '#fca5a5';
     if (L.state === 'paused' || L.state === 'locked') return '#94a3b8';
@@ -2115,32 +2150,13 @@
   }
 
   function paint() {
-    var p = document.getElementById('omda-voice-state');
-    if (!p && document.body) {
-      p = el('div', {
-        id: 'omda-voice-state', dir: 'rtl',
-        style: 'position:fixed;left:10px;bottom:110px;z-index:2147482001;max-width:62vw;padding:6px 10px;' +
-          'border-radius:999px;font:inherit;font-size:12px;line-height:1.45;display:none;direction:rtl;' +
-          'background:rgba(6,26,29,.95);border:1px solid #2dd4bf;color:#5eead4;cursor:pointer',
-        onclick: open
-      });
-      document.body.appendChild(p);
-    }
-    var f = document.getElementById('omda-voice-fab');
-    var txt = stateLine();
-    if (L.weakNote && L.state === 'listening') txt = '🔈 ' + L.weakNote;
-    if (p) {
-      if (p.textContent !== txt) p.textContent = txt;
-      p.style.display = txt ? 'block' : 'none';
-      p.style.color = stateColor(); p.style.borderColor = stateColor();
-    }
-    if (f) {
-      f.textContent = (L.state === 'listening') ? '🎙️' : (L.state === 'denied' || L.state === 'error' ? '🔇' : '🎤');
-      f.style.borderColor = stateColor();
-      f.style.color = stateColor();
-      f.style.display = L.state === 'locked' ? 'none' : '';
-    }
-    gate();
+    /* الصوت اتشال: بنشيل أي أثر للأزرار القديمة لو كانت متخزنة في الصفحة */
+    try {
+      var p0 = document.getElementById("omda-voice-state");
+      if (p0 && p0.parentNode) p0.parentNode.removeChild(p0);
+      var f0 = document.getElementById("omda-voice-fab");
+      if (f0 && f0.parentNode) f0.parentNode.removeChild(f0);
+    } catch (e) {}
   }
 
   /* مؤشر مستوى الصوت اتشال: كان بيفتح المايك مرتين (مرة للتعرف ومرة للقياس)
@@ -2184,6 +2200,7 @@
   }
 
   function startRec(wakeMode) {
+    return; /* مفيش مايك */
     var Ctor = SR();
     if (!Ctor) { setState('unsupported', 'المتصفح ده مش بيدعم الكلام — استخدم الكتابة.'); return; }
     if (locked()) { setState('locked'); return; }
@@ -2742,41 +2759,20 @@
     root.innerHTML = '';
     root.appendChild(head());
     var body = [];
-    var supported = !!SR();
-
-    body.push(el('p', {
-      style: P + ';color:' + stateColor() + ';font-weight:700',
-      text: stateLine() + (L.why ? (' — ' + L.why) : '')
-    }));
-
+    body.push(note('اكتب سؤالك زي ما بتتكلم عادي', SM));
+    var inp0 = el('input', {
+      style: INP,
+      placeholder: 'كام واحد في مجموعة ب؟ مين متأخر في الفلوس؟ هاتلي طالب 30',
+      value: lastText
+    });
+    body.push(inp0);
     body.push(el('button', {
-      style: 'width:100%;min-height:92px;border-radius:24px;border:2px solid ' + (L.state === 'listening' ? '#fca5a5' : '#2dd4bf') +
-        ';background:' + (L.state === 'listening' ? 'rgba(252,165,165,.14)' : 'rgba(45,212,191,.12)') +
-        ';color:' + (L.state === 'listening' ? '#ffd9d3' : '#5eead4') + ';font:inherit;font-weight:800;font-size:19px;cursor:pointer',
-      text: L.state === 'listening' ? '🔴 بسمعك… (دوس لو خلصت كلامك)' : '🎤 دوس واتكلم',
-      onclick: function () {
-        if (L.state === 'listening') { commitTurn(); return; }
-        L.want = true; L.wakeMode = false;
-        setPrefs({ auto: true });
-        startRec(false);
-      }
+      style: BTN, text: 'اسأل',
+      onclick: function () { var v = inp0.value.trim(); if (v) { lastText = v; handle(v); } }
     }));
-
-    if (!supported) body.push(msg('المتصفح ده مش بيدعم الكلام. اكتب الأمر تحت.', false));
-    if (L.segment) body.push(note('بسمع: «' + L.segment + '»', SM));
-    if (L.weakNote) body.push(msg('🔈 ' + L.weakNote, false));
-
-    if (!state.typing) {
-      body.push(el('button', { style: BTN3, text: '⌨️ اكتب بدل ما تتكلم', onclick: function () { state.typing = true; render(); } }));
-    } else {
-      body.push(note('اكتب الأمر:', SM));
-      var inp = el('input', { style: INP, placeholder: 'مثال: كام طالب في مجموعة أ', value: lastText });
-      body.push(inp);
-      body.push(el('button', {
-        style: BTN, text: 'نفّذ المكتوب',
-        onclick: function () { var v = inp.value.trim(); if (v) { lastText = v; handle(v); } }
-      }));
-    }
+    inp0.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { var v2 = inp0.value.trim(); if (v2) { lastText = v2; handle(v2); } }
+    });
 
     if (state.cmd) body.push(cmdCard(state.cmd));
     if (state.answer) body.push(state.answer);
@@ -2784,7 +2780,6 @@
     if (state.err) body.push(msg(state.err, false));
     if (state.applyMsg) body.push(state.applyMsg);
     root.appendChild(card(body));
-    root.appendChild(settingsCard());
   }
 
   function settingsCard() {
@@ -2854,6 +2849,7 @@
      زر عائم + بدء تلقائي
      ===================================================================== */
   function fab() {
+    return; /* زر المايك اتشال — المساعد بقى من زر ✨ بس */
     if (document.getElementById('omda-voice-fab')) return;
     var b = el('button', {
       id: 'omda-voice-fab', title: 'المساعد',
@@ -2871,30 +2867,14 @@
     paint();
     refreshRows();
     watchLock();
-    if (prefs().auto) {
-      L.want = true;
-      L.wakeMode = true;
-      setTimeout(function () {
-        if (locked()) { setState('locked'); return; }
-        startRec(true);
-      }, 1200);
-    }
-    /* لو الصفحة رجعت للظاهر، نرجّع السماع لوحده */
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') {
-        gate();
-        if (L.want && !locked()) { setState('starting', ''); setTimeout(function () { if (!L.rec && !locked()) startRec(L.wakeMode); }, 400); }
-      } else if (L.rec) {
-        stopRec();
-        setState('paused', 'السماع وقف — المنصة في الخلفية.');
-      }
-    });
-    window.addEventListener('pagehide', function () { L.want = false; stopRec(); });
+    /* السماع التلقائي وكلمة التنبيه اتشالوا: مفيش مايك بيشتغل لوحده */
+
     document.addEventListener('click', function () { setTimeout(gate, 80); }, true);
   }
 
   window.OmdaVoice = {
     open: open, close: close,
+    ask: function (t) { open(); handle(String(t || '')); },
     answer: answerLocal, nameOf: extractName,
     _setRows: function (r) { state.rows = r || []; state.groups = groupNames(state.rows); },
     say: handle, findWake: findWake, getWake: getWake,
