@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-27T20-00Z";
+var BUILD="2026-12-27T20-40Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 navigator.serviceWorker.addEventListener("controllerchange",function(){
   if(once||!had)return;
@@ -250,7 +250,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-27T20-00Z";
+  var BUILD="2026-12-27T20-40Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
