@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T04-00Z";
+var BUILD="2026-12-28T05-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T04-00Z";
+  var BUILD="2026-12-28T05-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
@@ -481,7 +481,9 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
       if (!S || !S.joinVault) { err.textContent = 'الصفحة لسه بتحمل، جرب تاني.'; return; }
       busy = true;
       err.textContent = '';
-      S.joinVault(target, String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), 'جهاز مساعد')
+      var nm = '';
+      try { var _n = String(location.hash || '').match(/[#&]n=([^&]+)/); if (_n) nm = decodeURIComponent(_n[1]); } catch (e) {}
+      S.joinVault(target, String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), nm || 'جهاز مساعد')
         .then(function () {
           try { sessionStorage.setItem('omda-unlocked', '1'); } catch (e) {}
           try { location.replace(location.pathname + location.search); } catch (e) { location.hash = ''; location.reload(); }
@@ -501,7 +503,41 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
     document.body.appendChild(wrap);
   }
 
+  /* جهاز اتلغى: مفيش بيانات ومفيش شاشات، رسالة وخلاص */
+  function revokedOut() {
+    try { if (typeof window.__omdaWipeAll === 'function') window.__omdaWipeAll(); } catch (e) {}
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (/^sc-students\./.test(k)) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+    var w = document.getElementById('omda-revoked');
+    if (!w) {
+      w = document.createElement('div');
+      w.id = 'omda-revoked';
+      w.setAttribute('dir', 'rtl');
+      w.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:#061a1d;color:#f2fbfa;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center;font-size:1.15rem;line-height:1.9';
+      document.body.appendChild(w);
+    }
+    w.textContent = 'الجهاز ده اتلغى من عند صاحب المنصة، ومش هيفتح المنصة تاني. لو محتاجه، اطلب منه يبعتلك دعوة جديدة.';
+  }
+  function revokedGate() {
+    var c = cfg();
+    if (!c || !c.url || !c.deviceId || !c.key) return;
+    if (c.admin === true) return;
+    fetch(c.url, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow',
+      body: JSON.stringify({ action: 'aiStatus', device: c.deviceId, key: c.key })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok === false) {
+        revokedOut();
+        setTimeout(function () { try { if (typeof window.__omdaWipeAll === 'function') window.__omdaWipeAll(); } catch (e) {} }, 1500);
+        setTimeout(function () { try { if (typeof window.__omdaWipeAll === 'function') window.__omdaWipeAll(); } catch (e) {} }, 4000);
+      }
+    }).catch(function () {});
+  }
+
   window.OmdaGate = { add: add, apply: apply, locked: locked, isOwner: isOwner, refreshOwner: refreshOwner, toast: toast };
-  document.addEventListener('DOMContentLoaded', function () { setTimeout(joinGate, 400); setTimeout(refreshOwner, 900); });
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(joinGate, 400); setTimeout(revokedGate, 1400); setTimeout(refreshOwner, 900); });
   setTimeout(refreshOwner, 1600);
 })();
