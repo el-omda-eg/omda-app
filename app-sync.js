@@ -605,26 +605,21 @@
     }));
 
     if (c.admin !== false) root.appendChild(el('button', {
-      style: BTN, text: 'دعوة جهاز جديد',
+      style: BTN, text: 'إضافة جهاز',
       onclick: function () {
         out.innerHTML = ''; out.appendChild(note('بجيب كود…'));
         makeInvite().then(function (r) {
           out.innerHTML = '';
           if (!r.ok) { out.appendChild(msg('الكود بيتعمل من جهاز محمد الأساسي بس.', false)); return; }
-          out.appendChild(note('كود الدخول:'));
+          var link = '';
+          try { link = PLATFORM_URL + '#join=' + encodeURIComponent(btoa(String((cfg() || {}).url || ''))); } catch (e) { link = PLATFORM_URL; }
+          out.appendChild(note('الرابط:'));
+          out.appendChild(el('div', { style: 'font-size:12px;direction:ltr;text-align:left;word-break:break-all;color:#9fe8dc', text: link }));
+          out.appendChild(el('button', { style: BTN2, text: 'انسخ الرابط', onclick: function () { copyText(link).then(function () { out.appendChild(msg('اتنسخ ✓', true)); }).catch(function () { out.appendChild(msg('مقدرتش أنسخ — انسخه بإيدك من فوق.', false)); }); } }));
+          out.appendChild(note('الباسورد:'));
           out.appendChild(el('div', { style: 'font-size:34px;font-weight:800;letter-spacing:8px;text-align:center;color:#5eead4', text: r.code }));
-          out.appendChild(note('الكود صالح ' + (r.minutes || 30) + ' دقيقة ولمرة واحدة.'));
-          var inv = 'دعوة منصة العمدة\nالرابط: ' + PLATFORM_URL + '\nالكود: ' + String(r.code || '') + '\nخزنة: ' + encUrl(String(c.url || ''));
-          var invOut = el('div');
-          out.appendChild(el('button', {
-            style: BTN, text: 'انسخ الدعوة (الرابط + الكود)',
-            onclick: function () {
-              copyText(inv).then(function () { invOut.innerHTML = ''; invOut.appendChild(msg('اتنسخت ✓ — ابعتها للجهاز التاني.', true)); })
-                .catch(function () { invOut.innerHTML = ''; invOut.appendChild(note('مقدرتش أنسخ. اكتبهم بإيدك: ' + inv)); });
-            }
-          }));
-          out.appendChild(invOut);
-          out.appendChild(note('ابعت الرسالة دي للجهاز التاني على واتساب. على تليفونه: ☁ ← «عندي كود دعوة» ← الصق الرسالة ← ربط الجهاز. كده الجهاز بيشوف الطلبة ويسجل زي جهازك، من غير شاشة الأجهزة ولا النسخة الاحتياطية.'));
+          out.appendChild(el('button', { style: BTN2, text: 'انسخ الباسورد', onclick: function () { copyText(String(r.code || '')).then(function () { out.appendChild(msg('اتنسخ ✓', true)); }).catch(function () { out.appendChild(msg('مقدرتش أنسخ.', false)); }); } }));
+          out.appendChild(note('الرابط يفتح على جهاز واحد بس، والباسورد صالح ' + (r.minutes || 30) + ' دقيقة. ابعتهم للجهاز التاني: يفتح الرابط، ويكتب الباسورد، ويبقى جوه المنصة.'));
         }).catch(function (e) { out.innerHTML = ''; out.appendChild(msg('مقدرتش أجيب كود (' + e.message + ').', false)); });
       }
     }));
@@ -857,6 +852,24 @@
         if (!res || !res.ok) return [];
         return (res.pull || []).map(function (r) {
           return { sid: String(r.sid || ''), json: r.json, t: r.t, del: r.del || '' };
+  /* الرابط اللي بيتفتح على جهاز المساعد: بيحمل عنوان الخزنة بس، والباسورد بيتكتب في الشاشة */
+  function joinTarget() {
+    try {
+      var m = String(location.hash || '').match(/[#&]join=([^&]+)/);
+      if (!m) return '';
+      return decodeURIComponent(atob(decodeURIComponent(m[1])));
+    } catch (e) { return ''; }
+  }
+  window.OmdaJoin = {
+    target: joinTarget,
+    run: function (pw) {
+      var u = joinTarget();
+      if (!u) return Promise.reject(new Error('no-target'));
+      var code = String(pw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      return joinVault(u, code, 'جهاز مساعد');
+    }
+  };
+
         }).filter(function (r) { return !!r.sid; });
       }).catch(function () { return []; });
     }
