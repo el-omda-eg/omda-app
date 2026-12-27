@@ -1,15 +1,13 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-27T20-40Z";
+var BUILD="2026-12-27T21-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
+/* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
+   اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
+   والنسخة الجديدة بتشتغل لوحدها من أول فتحة جاية. */
 navigator.serviceWorker.addEventListener("controllerchange",function(){
-  if(once||!had)return;
-  var k="omda-sw-reloaded-for",done="";
-  try{done=sessionStorage.getItem(k)||""}catch(e3){}
-  if(done===BUILD)return;
+  if(!had)return;
   once=true;
-  try{sessionStorage.setItem(k,BUILD)}catch(e4){}
-  try{location.replace("./?b="+encodeURIComponent(BUILD))}catch(e){try{location.reload()}catch(e2){}}
 });
 window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaStore.boot)window.OmdaStore.boot().catch(function(){})}catch(e0z){}
   navigator.serviceWorker.register("./sw.js?v="+encodeURIComponent(BUILD),{scope:"./",updateViaCache:"none"})
@@ -250,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-27T20-40Z";
+  var BUILD="2026-12-27T21-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
