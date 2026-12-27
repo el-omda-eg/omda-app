@@ -406,7 +406,6 @@
       }),
       out
     ]));
-    root.appendChild(note('الصورة بتروح لجوجل (Gemini) ومعاها مفتاحك، ومش بتتخزن على سيرفرك.', SM));
   }
 
   function gradeSelect() {
@@ -526,8 +525,6 @@
     body.push(goOut);
     if (state.mode === 'grades' && !state.group) body.push(note('اختار المجموعة الأول — الدرجات بتتسجل على مجموعة واحدة.', SM));
     if (state.err) body.push(msg(state.err, false));
-    body.push(note('الصورة بتروح لجوجل (Gemini) مع مفتاحك. النهاردة: ' + (info.used || 0) + ' من ' + (info.limit || 40) + '.', SM));
-    body.push(note('لو حاجة مش واضحة، المساعد بيسيبها فاضية ويقولك عليها في «مشاكل» — مش بيخمّن.', SM));
 
     root.appendChild(card(body));
   }
@@ -1407,6 +1404,395 @@
   }
   function students(n) { return allowN(n) + ' ' + pl(n, 'طالب', 'طالبين', 'طلاب'); }
   function groupsWord(n) { return allowN(n) + ' ' + pl(n, 'مجموعة', 'مجموعتين', 'مجموعات'); }
+
+  /* ================================================================
+     درجات وحضور وواجب — حسابات من صفوف الجهاز نفسها
+     ================================================================ */
+  function pctOf(v) {
+    var m = /(\d+(?:\.\d+)?)\s*(?:\/|من)\s*(\d+(?:\.\d+)?)/.exec(String(v == null ? '' : v));
+    if (!m) return null;
+    var mx = Number(m[2]);
+    if (!mx) return null;
+    return Math.max(0, Math.min(100, 100 * Number(m[1]) / mx));
+  }
+  function pctTxt(p) { return allowN(Math.round(Number(p) || 0)) + '٪'; }
+  function weekOfKey(k) {
+    var s = String(k == null ? '' : k);
+    var m = /-(\d+)\s*$/.exec(s) || /^w(\d+)$/i.exec(s) || /^(\d+)$/.exec(s);
+    var w = m ? parseInt(m[1], 10) : 0;
+    return (w > 0 && w < 60) ? w : 0;
+  }
+  function examWeeks(s) {
+    var out = {};
+    (s.results || []).forEach(function (r) {
+      var w = weekOfKey(r && r.e), p = pctOf(r && r.s);
+      if (w && p !== null) out[w] = { v: String(r.s), p: p };
+    });
+    return out;
+  }
+  function hwWeeks(s) {
+    var out = {}, g = s.hwGrades || {};
+    for (var k in g) {
+      if (!g.hasOwnProperty(k)) continue;
+      var w = weekOfKey(k), p = pctOf(g[k]);
+      if (w && p !== null) out[w] = { v: String(g[k]), p: p };
+    }
+    return out;
+  }
+  /* متوسط نسب الدرجات: امتحانات + واجبات، كل درجة كنسبة من نهايتها */
+  function gradesInfo(s) {
+    var pts = [], ws = [], w;
+    var ex = examWeeks(s), hw = hwWeeks(s);
+    for (w in ex) if (ex.hasOwnProperty(w)) { pts.push(ex[w].p); ws.push(Number(w)); }
+    for (w in hw) if (hw.hasOwnProperty(w)) { pts.push(hw[w].p); ws.push(Number(w)); }
+    if (!pts.length) return null;
+    var sum = 0;
+    pts.forEach(function (p) { sum += p; });
+    ws.sort(function (a, b) { return a - b; });
+    return { avg: sum / pts.length, n: pts.length, from: ws[0], to: ws[ws.length - 1] };
+  }
+  function gradeWeeks(s) {
+    var set = {}, w;
+    var ex = examWeeks(s), hw = hwWeeks(s);
+    for (w in ex) if (ex.hasOwnProperty(w)) set[w] = 1;
+    for (w in hw) if (hw.hasOwnProperty(w)) set[w] = 1;
+    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+  }
+  /* الحصص اللي اتسجلت فعلًا: أي أسبوع فيه حضور أو واجب أو درجة */
+  function sessionWeeks(l0) {
+    var set = {};
+    (l0 || []).forEach(function (s) {
+      var m = attMaskAll(s);
+      for (var b = 1; b <= 31; b++) if (m & (1 << (b - 1))) set[b] = 1;
+      var g = s.hwGrades || {};
+      for (var k in g) if (g.hasOwnProperty(k)) { var w = weekOfKey(k); if (w) set[w] = 1; }
+      (s.results || []).forEach(function (r) { var w2 = weekOfKey(r && r.e); if (w2) set[w2] = 1; });
+    });
+    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+  }
+  function bitOn(mask, w) {
+    if (!(w >= 1 && w <= 31)) return false;
+    return !!((Number(mask) || 0) & (1 << (w - 1)));
+  }
+  /* الحضور بنفس قاعدة المنصة: حضور متسجل، أو واجب، أو درجة */
+  function attDone(s, w) {
+    if (bitOn(s.attMask, w) || bitOn(s.hwMask, w)) return true;
+    return !!(s.hwGrades || {})[String(w)];
+  }
+  function hwDone(s, w) {
+    if (bitOn(s.hwMask, w)) return true;
+    return !!(s.hwGrades || {})[String(w)];
+  }
+  function absCount(s, weeks) {
+    var n = 0;
+    (weeks || []).forEach(function (w) { if (!attDone(s, w)) n++; });
+    return n;
+  }
+  function hwMissed(s, weeks) {
+    var n = 0;
+    (weeks || []).forEach(function (w) { if (!hwDone(s, w)) n++; });
+    return n;
+  }
+  function weeksTxt(ws) {
+    var a = (ws || []).map(function (w) { return weekName(w); });
+    if (!a.length) return '';
+    if (a.length === 1) return 'الأسبوع ' + a[0];
+    return 'الأسبوع ' + a.slice(0, -1).join(' و') + ' و' + a[a.length - 1];
+  }
+  function vAgree(n, one, many) { return Number(n) === 1 ? one : many; }
+  function rowLine(s, tail) {
+    return { plain: true, name: (s.name || 'بدون اسم') + ' — كشف ' + (s.roll || '—') + (s.group ? (' · ' + gLabel(s.group)) : '') + (tail ? (' — ' + tail) : '') };
+  }
+  function byGroup(l0, g) { return (l0 || []).filter(function (s) { return !g || String(s.group || '').trim() === g; }); }
+  function nameOf(s) { return s && s.name ? s.name : 'الطالب'; }
+
+  /* اسم الطالب في الكلام: اللي بعد «الطالب»، وإلا اللي بعد الفعل */
+  function nameIn(t, cutRe) {
+    var s = String(t || '');
+    if (cutRe) s = s.replace(cutRe, ' ');
+    var m = /الطالب\s+([\s\S]+)$/.exec(s);
+    if (m) return m[1].trim();
+    m = /(?:درجات|درجه|رقم|تليفون|موبايل|نمره|بيانات|معلومات)\s+(.+)$/.exec(s);
+    return m ? m[1].trim() : '';
+  }
+  function pickStudent(t, l, g, cutRe) {
+    var code = explicitCode(t);
+    if (code) {
+      var byC = findStudent(l, code, g);
+      if (byC.length === 1) return byC[0];
+      if (byC.length > 1) return { many: byC };
+    }
+    var nm = nameIn(t, cutRe);
+    if (!nm) return null;
+    if (/^[0-9]{1,6}$/.test(nm)) {
+      var byD = findStudent(l, nm, g);
+      if (byD.length === 1) return byD[0];
+      if (byD.length > 1) return { many: byD };
+      return null;
+    }
+    var hits = findByName(l, nm);
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) return { many: hits };
+    return null;
+  }
+  function manyAnswer(hits) {
+    return {
+      text: 'فيه ' + students(hits.length) + ' بالاسم ده — اكتب الكود:',
+      list: hits.slice(0, 12).map(function (s) { return rowLine(s); })
+    };
+  }
+  /* كام حصة: «حصتين» = ٢، «٣ حصص» = ٣، «آخر ٤» = ٤ */
+  function nSessions(t) {
+    if (/حصتين|حصتان/.test(t)) return 2;
+    var m = /(\d+)\s*حص/.exec(t);
+    if (m) return Math.max(1, parseInt(m[1], 10));
+    var w = /(?:اخر|آخر)\s*(\d+)/.exec(t);
+    if (w) return Math.max(1, parseInt(w[1], 10));
+    return 1;
+  }
+  /* رقم واتساب: نفس قاعدة أزرار المنصة */
+  function waNum(p) {
+    var x = lat(p || '').replace(/[^0-9]/g, '');
+    if (!x) return '';
+    if (x.indexOf('00') === 0) x = x.slice(2);
+    if (/^0(10|11|12|15)\d{8}$/.test(x)) return '20' + x.slice(1);
+    if (/^(10|11|12|15)\d{8}$/.test(x)) return '20' + x;
+    if (/^20(10|11|12|15)\d{8}$/.test(x)) return x;
+    if (/^[1-9]\d{9,14}$/.test(x) && x.indexOf('20') !== 0) return x;
+    return '';
+  }
+
+  /* أسئلة الحضور والواجب والدرجات والمجموعة — كلها من صفوف الجهاز */
+  function answerExtra(t, l, g) {
+    if (!g && /مجموعه|المجموعه|الجروب/.test(t) && mem.group) g = mem.group;
+    var pool = byGroup(l, g);
+    var where = g ? (' في ' + gLabel(g)) : '';
+
+    /* مين غاب أكتر من N حصص */
+    if (/(غاب|غياب)/.test(t) && /(اكتر|اكثر|فوق|اكبر)/.test(t)) {
+      var mLim = /(?:اكتر|اكثر|فوق|اكبر)\s*(?:من\s*)?(\d+)/.exec(t);
+      var lim = mLim ? parseInt(mLim[1], 10) : (/حصتين|حصتان/.test(t) ? 2 : 3);
+      if (!(lim >= 0)) lim = 3;
+      var cache = {};
+      function weeksOfGroup(key) {
+        if (!cache[key]) cache[key] = sessionWeeks(l.filter(function (x) { return String(x.group || '').trim() === key; }));
+        return cache[key];
+      }
+      var rows = [];
+      pool.forEach(function (s) {
+        var ws = g ? sessionWeeks(pool) : weeksOfGroup(String(s.group || '').trim());
+        var ab = absCount(s, ws);
+        if (ab > lim) rows.push({ s: s, ab: ab, tot: ws.length });
+      });
+      rows.sort(function (a, b) { return b.ab - a.ab; });
+      if (!rows.length) return { text: 'مفيش حد غاب أكتر من ' + allowN(lim) + ' حصة' + where + '.' };
+      var tot = g ? sessionWeeks(pool).length : Math.max.apply(null, rows.map(function (r) { return r.tot; }));
+      return {
+        text: students(rows.length) + ' ' + vAgree(rows.length, 'غاب', 'غابوا') + ' أكتر من ' + allowN(lim) + ' ' + pl(lim, 'حصة', 'حصتين', 'حصص') + where + ' (من ' + allowN(tot) + ' ' + pl(tot, 'حصة', 'حصتين', 'حصص') + ' اتسجلت):',
+        list: rows.map(function (r) { return rowLine(r.s, 'غاب ' + allowN(r.ab) + ' من ' + allowN(r.tot)); })
+      };
+    }
+
+    /* مين غاب في مجموعة … — آخر حصة اتسجلت */
+    if (/(غاب|غياب)/.test(t) && /مين/.test(t)) {
+      var ws2 = sessionWeeks(pool);
+      if (!ws2.length) return { text: 'مفيش حصص متسجلة' + where + ' لسه.' };
+      var w2 = ws2[ws2.length - 1];
+      var ab2 = pool.filter(function (s) { return !attDone(s, w2); });
+      if (!ab2.length) return { text: 'مفيش حد غاب في آخر حصة' + where + ' (' + weeksTxt([w2]) + ').' };
+      return {
+        text: students(ab2.length) + ' ' + vAgree(ab2.length, 'غاب', 'غابوا') + ' في آخر حصة' + where + ' (' + weeksTxt([w2]) + '):',
+        list: ab2.map(function (s) { return rowLine(s); })
+      };
+    }
+
+    /* مين قصّر في الواجب — أكتر ناس فاتها واجب */
+    if (/قصر/.test(t) && /واجب/.test(t)) {
+      var ws3 = sessionWeeks(pool);
+      if (!ws3.length) return { text: 'مفيش حصص متسجلة' + where + ' لسه.' };
+      var rows3 = pool.map(function (s) { return { s: s, m: hwMissed(s, ws3) }; })
+        .filter(function (r) { return r.m > 0; })
+        .sort(function (a, b) { return b.m - a.m; });
+      if (!rows3.length) return { text: 'مفيش حد قصّر في الواجب' + where + '.' };
+      return {
+        text: 'أكتر ناس قصّرت في الواجب' + where + ' (من ' + allowN(ws3.length) + ' حصة اتسجلت):',
+        list: rows3.map(function (r) { return rowLine(r.s, 'فاته ' + allowN(r.m) + ' من ' + allowN(ws3.length)); })
+      };
+    }
+
+    /* مين ما سلمش الواجب في آخر حصة/حصتين/٣ حصص */
+    if (/(سلمش|سلموش|مسلمش|مش مسلم|عملش|عملوش|جابش)/.test(t) && /واجب/.test(t)) {
+      var n2 = nSessions(t);
+      var ws4 = sessionWeeks(pool).slice(-n2);
+      if (!ws4.length) return { text: 'مفيش حصص متسجلة' + where + ' لسه.' };
+      var lbl = ws4.length === 1 ? ('آخر حصة (' + weeksTxt(ws4) + ')')
+        : ('آخر ' + (ws4.length === 2 ? 'حصتين' : (allowN(ws4.length) + ' حصص')) + ' (' + weeksTxt(ws4) + ')');
+      var miss = pool.filter(function (s) { return ws4.every(function (w) { return !hwDone(s, w); }); });
+      if (!miss.length) return { text: 'مفيش حد ما سلمش الواجب في ' + lbl + where + '.' };
+      return {
+        text: students(miss.length) + ' ' + vAgree(miss.length, 'ما سلمش', 'ما سلموش') + ' الواجب في ' + lbl + where + ':',
+        list: miss.map(function (s) { return rowLine(s); })
+      };
+    }
+
+    /* مين أضعف N — متوسط نسبة الدرجات */
+    if (/(اضعف|اسوا)/.test(t) && /(درج|متوسط|مجموعه|المجموعه|المنصه|الطلبه)/.test(t)) {
+      var mK = /(?:اضعف|اسوا)\s*(?:ال)?(\d+)/.exec(t);
+      var k = mK ? parseInt(mK[1], 10) : 5;
+      if (!(k > 0)) k = 5;
+      if (k > 20) k = 20;
+      var rows5 = pool.map(function (s) { return { s: s, gi: gradesInfo(s) }; })
+        .filter(function (r) { return !!r.gi; })
+        .sort(function (a, b) { return a.gi.avg - b.gi.avg; })
+        .slice(0, k);
+      if (!rows5.length) return { text: 'مفيش درجات متسجلة' + where + ' لسه.' };
+      return {
+        text: 'أضعف ' + allowN(rows5.length) + (g ? (' في ' + gLabel(g)) : ' على المنصة') + ' (متوسط نسبة الدرجات — امتحانات وواجبات):',
+        list: rows5.map(function (r) { return rowLine(r.s, pctTxt(r.gi.avg) + ' · ' + allowN(r.gi.n) + ' درجة'); })
+      };
+    }
+
+    /* متوسط درجات المجموعة */
+    if (/متوسط/.test(t) && /(درج|مجموعه|المجموعه|المنصه|الطلبه)/.test(t)) {
+      var tot = 0, cnt = 0, withG = 0, from = 99, to = 0;
+      pool.forEach(function (s) {
+        var gi = gradesInfo(s);
+        if (!gi) return;
+        withG++;
+        tot += gi.avg * gi.n;
+        cnt += gi.n;
+        if (gi.from < from) from = gi.from;
+        if (gi.to > to) to = gi.to;
+      });
+      if (!cnt) return { text: 'مفيش درجات متسجلة' + where + ' لسه.' };
+      return {
+        text: 'متوسط ' + (g ? gLabel(g) : 'المنصة') + ' ' + pctTxt(tot / cnt) +
+          ' — متوسط نسبة كل درجة (امتحان أو واجب) من نهايتها، لـ ' + students(withG) +
+          ' و' + allowN(cnt) + ' درجة من الأسبوع ' + weekName(from) + ' لـ' + weekName(to) + '.'
+      };
+    }
+
+    /* درجات طالب من أول السنة — أسبوع بأسبوع */
+    if (/(درجات|درجاته|درجاتها)/.test(t) && /(اول السنه|من الاول|كل الدرجات|كل درجاته|اسبوع باسبوع|من اول|كلها)/.test(t)) {
+      var p1 = pickStudent(t, l, g, /من اول السنه|من الاول|كل الدرجات|كل درجاته|اسبوع باسبوع|من اول|كلها/g);
+      if (p1 && p1.many) return manyAnswer(p1.many);
+      if (!p1) return { text: 'مفيش طالب بالاسم ده.' };
+      var ws6 = gradeWeeks(p1);
+      if (!ws6.length) return { text: nameOf(p1) + ' مفيش له درجات متسجلة لسه.' };
+      var gi1 = gradesInfo(p1);
+      var ex = examWeeks(p1), hw = hwWeeks(p1);
+      return {
+        text: nameOf(p1) + ' — ' + allowN(ws6.length) + ' أسبوع بدرجات من أول السنة، متوسط ' + pctTxt(gi1.avg) + ':',
+        all: true,
+        list: ws6.map(function (w) {
+          var bits = [];
+          if (ex[w]) bits.push('امتحان ' + allowText(ex[w].v));
+          if (hw[w]) bits.push('واجب ' + allowText(hw[w].v));
+          return { plain: true, name: weeksTxt([w]) + ': ' + bits.join(' · ') };
+        })
+      };
+    }
+
+    /* رقم ولي الأمر */
+    if (/(رقم|تليفون|موبايل|نمره|نمرة)\s*(?:ال)?(?:ولي|ولى)/.test(t)) {
+      var p2 = pickStudent(t, l, g);
+      if (p2 && p2.many) return manyAnswer(p2.many);
+      if (!p2) return { text: 'مفيش طالب بالاسم ده.' };
+      if (!p2.parent) return { text: 'مفيش رقم ولي أمر متسجل لـ ' + nameOf(p2) + '.' };
+      return { text: 'ولي أمر ' + nameOf(p2) + ': ' + allowText(fmtPhone(p2.parent)) };
+    }
+
+    return null;
+  }
+
+  /* ------------------------------------------------------ مساعدة الاستخدام
+     الشرح اللي اتشال من الشاشات عشان مايبقاش كلام مركون — بيتسأل هنا. */
+  var HELP = [
+    { k: /دفعه واحده|دفعة واحدة|درجات دفعه/, a: 'دفعة واحدة: ١) جوه شاشة المجموعة اضغط «دفعة واحدة». ٢) سطر لكل طالب: الكود أو رقم الكشف، درجة الواجب، درجة الحصة. ٣) راجع السطور قبل الحفظ.' },
+    { k: /ارجع|رجوع|استرجع|ريستور/, need: /نسخ|احتياطي|ملف/, a: 'الرجوع من نسخة: ١) ⚙️ ← نسخة احتياطية. ٢) اختار ملف النسخة اللي نزلته. ٣) المنصة بتاخد نسخة أمان من الوضع الحالي الأول، وبعدها ترجع.' },
+    { k: /نسخ|احتياطي|باك اب/, a: 'النسخة الاحتياطية: ١) ⚙️ ← نسخة احتياطية. ٢) «نزّل ملف نسخة احتياطية». ٣) احفظ الملف بره الموبايل، ومنه بترجع في أي وقت.' },
+    { k: /كروت|اطبع|طباع/, a: 'كروت المجموعة: ١) ⚙️ ← إدارة المجموعات. ٢) جنب اسم المجموعة اضغط «اطبع الكروت». ٣) راجع الكروت واضغط «اطبع».' },
+    { k: /محذوفين|حذفت|مسحت|حذف طالب/, a: 'الطلبة المحذوفين: ١) ⚙️ ← «المحذوفين». ٢) اضغط «رجّع» جنب الطالب. ٣) المحذوف بيتمسح خالص بعد ١٥ يوم.' },
+    { k: /جهاز تاني|جهاز تاني|جهاز مساعد|دعوه|دعوة|كود جهاز|موبايل تاني|تليفون تاني/, a: 'جهاز مساعد: ١) ☁ ← «دعوة جهاز جديد» — بيطلع كود صالح ٣٠ دقيقة. ٢) ابعت الكود والرابط للموبايل التاني. ٣) هناك: «دخول بكود جهاز موجود».' },
+    { k: /زامن|مزامنه|مزامنة|سيرفر|شريط|تحديث|بيل/, a: 'المزامنة: ١) ☁ ← «زامن الآن» — بيقولك رفعت كام ونزّلت كام في كام ثانية. ٢) لو ظهر شريط تحديث فوق، اضغط عليه عشان الصفحة تجيب آخر نسخة. ٣) المزامنة بتحصل لوحدها كمان لما تفتح المنصة.' },
+    { k: /اضيف|ضيف|ازود|طالب جديد|اسجل طالب|اضف/, need: /طالب/, a: 'إضافة طالب: ١) ➕ إضافة طالب. ٢) اكتب الاسم والكود والمجموعة والتليفون. ٣) راجع البيانات واحفظ.' },
+    { k: /حضر|حضور/, a: 'الحضور: ١) افتح المجموعة من الشاشة الرئيسية. ٢) «تسجيل حضور» بيسجل المجموعة كلها مرة واحدة. ٣) أو اضغط على الطالب نفسه وسجل له لوحده.' },
+    { k: /واجب/, a: 'الواجب: ١) «واجب» جوه شاشة المجموعة، واكتب كود الطالب أو تليفونه. ٢) بيتسجل «تم» في الأسبوع المختار. ٣) الدرجة لو عايزها من كارت الطالب.' },
+    { k: /دفع|مصاريف|سدد/, a: 'الدفع: ١) من كارت الطالب اضغط «دفع». ٢) بيتسجل على شهر الدفع الحالي. ٣) اضغط تاني على نفس الشهر لو عايز تلغيه.' }
+  ];
+  var HELP_ASK = /(ازاي|ازاى|اعمل ايه|اعمل ايه|طريقه|طريقة|خطوات|علمني|مش عارف|مبعرفش|فين|هو فين|بتروح فين|بتعمل ايه|استخدم)/;
+  function helpAnswer(rawText) {
+    var t = norm(wordsToDigits(rawText));
+    if (!HELP_ASK.test(t)) return null;
+    for (var i = 0; i < HELP.length; i++) {
+      var h = HELP[i];
+      if (!h.k.test(t)) continue;
+      if (h.need && !h.need.test(t)) continue;
+      return { text: h.a, grounded: true };
+    }
+    return null;
+  }
+
+  /* «ابعت رسالة للطالب … فيها …» — بيفتح واتساب والنص جاهز، ومش بيبعت لوحده */
+  function parseMsgCmd(raw) {
+    var rawS = String(raw || '');
+    var t = norm(rawS);
+    if (!/ابعت|ارسل|بعت|كلم/.test(t)) return null;
+    if (!/رساله|واتس|واتساب|مسج/.test(t)) return null;
+    var toParent = /(ولي|ولى|والد|والده|ابوه|امه|الاهل)/.test(t);
+    var mm = /(?:فيها|فيه|بتقول|يقول|نصها|نص الرساله|مكتوب(?:\s+فيها)?)\s*[:：]?\s*([\s\S]*)$/.exec(rawS);
+    var body = mm ? String(mm[1] || '').replace(/^[\s:：«»"']+/, '').trim() : '';
+    var head = mm ? rawS.slice(0, mm.index) : rawS;
+    var nm = '';
+    var mh = /(?:ال)?طالب\s+([\s\S]+)$/.exec(head);
+    if (mh) nm = mh[1].trim();
+    else {
+      var m2 = /(?:رساله|واتساب|واتس)\s*(?:ل|الي|لـ)\s*([\s\S]+)$/.exec(head);
+      if (m2) nm = m2[1].replace(/^(?:ل|ال)/, '').trim();
+    }
+    nm = String(nm).replace(/^(?:الطالب|الطالبه|طالب)\s+/, '').trim();
+    return { parent: toParent, name: nm, code: explicitCode(norm(head)), body: body };
+  }
+  function runMsgCmd(text) {
+    var m = parseMsgCmd(text);
+    if (!m) return false;
+    state.cmd = null; state.pending = false;
+    if (!m.body) {
+      state.answer = card([note('اكتب نص الرسالة بعد كلمة «فيها».', P)]);
+      render();
+      return true;
+    }
+    var hits = m.code ? findStudent(list(), m.code, '')
+      : (/^[0-9]{1,6}$/.test(m.name) ? findStudent(list(), m.name, '') : (m.name ? findByName(list(), m.name) : []));
+    if (!hits.length) {
+      state.answer = card([note('مفيش طالب بالاسم ده.', P)]);
+      render();
+      return true;
+    }
+    if (hits.length > 1) {
+      state.answer = card([note('فيه ' + students(hits.length) + ' بالاسم ده — اكتب الكود:', P)]
+        .concat(hits.slice(0, 12).map(function (s) { return note('• ' + rowLine(s).name, P); })));
+      render();
+      return true;
+    }
+    var s = hits[0];
+    var num = waNum(m.parent ? s.parent : s.phone);
+    var who = (m.parent ? 'ولي أمر ' : '') + nameOf(s);
+    var shown = m.parent ? s.parent : s.phone;
+    var out = [note('رسالة لـ ' + who + ' — ' + (num ? ('واتساب ' + allowText(fmtPhone(shown))) : 'مفيش رقم متسجل'), P)];
+    out.push(note('النص: ' + m.body, P));
+    if (num) {
+      out.push(el('a', {
+        href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(m.body),
+        target: '_blank', rel: 'noopener noreferrer',
+        style: BTN + ';display:block;text-align:center;text-decoration:none;color:#5eead4',
+        text: 'افتح واتساب'
+      }));
+    }
+    state.answer = card(out);
+    render();
+    return true;
+  }
   function findStudent(l, code, group) {
     var c = String(code || '').replace(/^0+/, '');
     if (!c) return [];
@@ -1469,6 +1855,9 @@
       return null;
     }
 
+    var extra = answerExtra(t, l, g);
+    if (extra) return extra;
+
     if (/(كام|عدد)\s*(?:ال)?(?:طالب|طبه|طلبه|تلاميذ|تلميذ|واحد|حد|نفر)/.test(t) || (/(كام|عدد)/.test(t) && g)) {
       var gr = gradeNum(t);
       var sub = l.filter(function (s) {
@@ -1524,12 +1913,12 @@
       return { text: 'مفيش طالب بالكشف ده.' };
     }
 
-    if (/مدفعش|مدفعوش|متاخر|متأخر|مش دافع|لسه مدفع/.test(t)) {
+    if (/مدفعش|مدفعوش|دفعش|متاخر|متأخر|مش دافع|لسه مدفع/.test(t)) {
       var un = l.filter(function (s) {
         return (!g || String(s.group || '').trim() === g) && paidMonths(s) === 0;
       });
       if (!un.length) return { text: 'تمام — مفيش حد متأخر في المصاريف' + (g ? (' في مجموعة ' + g) : '') + '.' };
-      return { text: 'لسه ' + students(un.length) + ' مدفعوش المصاريف' + (g ? (' في مجموعة ' + g) : '') + ':',
+      return { text: 'لسه ' + students(un.length) + ' ' + vAgree(un.length, 'مدفعش', 'مدفعوش') + ' المصاريف' + (g ? (' في مجموعة ' + g) : '') + ':',
                list: un.map(function (s0) { return { plain: true, name: (s0.name || 'بدون اسم') + ' — ' + (s0.group ? ('مجموعة ' + s0.group) : 'بدون مجموعة') + ' — كشف ' + (s0.roll || '—') }; }) };
     }
 
@@ -1903,14 +2292,15 @@
     /* الإجابات اللي بتتبني من صفوف الجهاز نفسها مش محتاجة فلتر الأرقام
        (الفلتر شغال عشان يمنع الموديل يخترع كود أو درجة، مش عشان يمنع بياناتنا) */
     var g0 = a && a.grounded === true;
+    var cap = (a && a.all) ? 60 : 12;
     var out = [note(g0 ? String(a.text == null ? '' : a.text) : emit(a.text), P)];
-    (a.list || []).slice(0, 12).forEach(function (s) {
+    (a.list || []).slice(0, cap).forEach(function (s) {
       if (s.plain) { out.push(note('• ' + (g0 ? String(s.name == null ? '' : s.name) : emit(s.name)), P)); return; }
       var line0 = '• ' + (s.name || 'بدون اسم') + ' — كود ' + allowN(s.code || '—') +
         ' · حضور ' + allowN(attCount(s)) + ' · ' + (paidMonths(s) ? ('دفع ' + allowN(paidMonths(s)) + ' شهر') : 'مدفوعش');
       out.push(note(g0 ? line0 : emit(line0), P));
     });
-    if ((a.list || []).length > 12) out.push(note(emit('وفيه ' + allowN(a.list.length - 12) + ' كمان.'), SM));
+    if ((a.list || []).length > cap) out.push(note(emit('وفيه ' + allowN(a.list.length - cap) + ' كمان.'), SM));
     return card(out);
   }
 
@@ -2409,7 +2799,7 @@
     return STOP_WORDS.some(function (w) { return t === norm(w) || t.indexOf(norm(w)) === 0; });
   }
   function isQuestion(t) {
-    return /(كام|قد ايه|امتي|امتى|ميعاد|بتبدا|بيبدا|درجات|درجه|مين|ليه|هل|ايه|فين|اخر|آخر|عدد|محتاج|متاخر|مدفعوش|مجموعات)/.test(t);
+    return /(كام|قد ايه|امتي|امتى|ميعاد|بتبدا|بيبدا|درجات|درجه|مين|ليه|هل|ايه|فين|اخر|آخر|عدد|محتاج|متاخر|مدفعوش|مجموعات|مين غاب|غيابه|قصر|سلمش|متوسط|اضعف|رقم ولي|تليفون ولي|نمره ولي|دفعش)/.test(t);
   }
   function topicOf(t) {
     if (/درج|امتحان|جاب|رصد/.test(t)) return 'grades';
@@ -2530,6 +2920,13 @@
     }
 
     if (/^(?:تراجع|التراجع|ارجع|رجع)/.test(t)) { undoMark(); return; }
+
+    /* رسالة واتساب: بتتفتح والنص جاهز — الإرسال من إيده هو */
+    if (runMsgCmd(text)) return;
+
+    /* أسئلة «إزاي أعمل كذا» — الشرح هنا مش على الشاشات */
+    var hp = helpAnswer(text);
+    if (hp) { showAnswer(hp); return; }
 
     var who = resolveStudent(text);
     if (who.hits.length === 1) remember(who.hits[0]);
@@ -2759,7 +3156,6 @@
     root.innerHTML = '';
     root.appendChild(head());
     var body = [];
-    body.push(note('اكتب سؤالك زي ما بتتكلم عادي', SM));
     var inp0 = el('input', {
       style: INP,
       placeholder: 'كام واحد في مجموعة ب؟ مين متأخر في الفلوس؟ هاتلي طالب 30',
@@ -2891,7 +3287,7 @@
       L: L, startRec: startRec, stopRec: stopRec, commitTurn: commitTurn,
       setPause: function (ms) { setPrefs({ pauseMs: ms }); },
       locked: locked, stateLine: stateLine, setWant: function (v) { L.want = !!v; },
-      handleInner: handleInner, prefs: prefs
+      handleInner: handleInner, prefs: prefs, parseMsg: parseMsgCmd, runMsg: runMsgCmd, listNow: list
     }
   };
 
