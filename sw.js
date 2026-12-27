@@ -16,6 +16,7 @@ var CORE = [
   './styles.css' + V,
   './app-00.js' + V,
   './app-seal.js' + V,
+  './app-store.js' + V,
   './app-react.js' + V,
   './app-core.js' + V,
   './app-sync.js' + V,
@@ -103,6 +104,25 @@ function netFirst(req, cacheKey) {
   });
 }
 
+/* كاش الأول: الصفحة وملفاتها بتظهر من الكاش على طول، والتحديث بيحصل في الخلفية.
+   الملفات كلها باسم نسخة (?v=BUILD) والـsw نفسه بيتغير مع كل بناء، فالكاش مش بيدّي نسخة قديمة. */
+function cacheFirst(req, cacheKey) {
+  return caches.open(CACHE).then(function (c) {
+    return c.match(cacheKey).then(function (hit) {
+      var net = fetch(req).then(function (res) {
+        if (res && res.ok) {
+          try { c.put(cacheKey, res.clone()); } catch (e1) {}
+        }
+        return res;
+      }).catch(function () { return null; });
+      if (hit) return hit;
+      return net.then(function (res) {
+        return res || new Response('', { status: 503, statusText: 'offline' });
+      });
+    });
+  });
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
@@ -118,9 +138,9 @@ self.addEventListener('fetch', function (e) {
   var noStore = new Request(req.url, { method: 'GET', headers: req.headers, cache: 'no-store', redirect: 'follow', credentials: 'same-origin' });
 
   if (req.mode === 'navigate') {
-    e.respondWith(netFirst(noStore, abs('./index.html')));
+    e.respondWith(cacheFirst(noStore, abs('./index.html')));
     return;
   }
 
-  e.respondWith(netFirst(noStore, req.url));
+  e.respondWith(cacheFirst(noStore, req.url));
 });
