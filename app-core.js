@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T05-00Z";
+var BUILD="2026-12-28T06-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T05-00Z";
+  var BUILD="2026-12-28T06-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
@@ -485,8 +485,18 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
       try { var _n = String(location.hash || '').match(/[#&]n=([^&]+)/); if (_n) nm = decodeURIComponent(_n[1]); } catch (e) {}
       S.joinVault(target, String(inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), nm || 'جهاز مساعد')
         .then(function () {
-          try { sessionStorage.setItem('omda-unlocked', '1'); } catch (e) {}
-          try { location.replace(location.pathname + location.search); } catch (e) { location.hash = ''; location.reload(); }
+          var nm = '';
+          try { var _n2 = String(location.hash || '').match(/[#&]n=([^&]+)/); if (_n2) nm = decodeURIComponent(_n2[1]); } catch (e) {}
+          if (!nm) { try { nm = String((cfg() || {}).label || ''); } catch (e) {} }
+          card.innerHTML = '';
+          var g = document.createElement('div');
+          g.style.cssText = 'font-size:1.5rem;font-weight:800;text-align:center;line-height:1.9';
+          g.textContent = 'أهلا' + (nm ? ' ' + nm : '');
+          card.appendChild(g);
+          setTimeout(function () {
+            try { sessionStorage.setItem('omda-unlocked', '1'); } catch (e) {}
+            try { location.replace(location.pathname + location.search); } catch (e) { location.hash = ''; location.reload(); }
+          }, 1400);
         })
         .catch(function (e) {
           busy = false;
