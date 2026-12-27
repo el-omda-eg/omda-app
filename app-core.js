@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T06-00Z";
+var BUILD="2026-12-28T11-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T06-00Z";
+  var BUILD="2026-12-28T11-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
@@ -315,7 +315,30 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
     try{
       fetch("./version.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
         if(!j||!j.build||j.build===BUILD){ try{ sessionStorage.removeItem("omda-update-tries"); }catch(e){} return; }
-        /* مش بنعمل ريفريش لوحده ابداً — بنقول له وهو اللي يدوس */
+        /* تحديث واحد صامت أول ما التطبيق يفتح: نمسح الكاش ونعيد التحميل مرة واحدة لكل بناء.
+           لو بعدها لسه فيه فرق، بنعرض الزرار وبس — مفيش ريفريش تاني، فمفيش لوب. */
+        var g="omda-auto-"+String(j.build);
+        var tried=false;
+        try{ tried=sessionStorage.getItem(g)==="1"; }catch(e){}
+        if(!tried){
+          try{ sessionStorage.setItem(g,"1"); }catch(e){}
+          var go=function(){
+            var p=null;
+            try{ p=caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){ return caches.delete(k); })); }); }catch(e){}
+            Promise.resolve(p).catch(function(){}).then(function(){ try{ location.reload(); }catch(e){} });
+          };
+          try{
+            if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
+              navigator.serviceWorker.getRegistrations().then(function(rs){
+                rs.forEach(function(r){ try{ r.update&&r.update(); }catch(e){} });
+                go();
+              }).catch(go);
+              return;
+            }
+          }catch(e){}
+          go();
+          return;
+        }
         showPill(j.build);
         staleNote(j.build);
       }).catch(function(){});
