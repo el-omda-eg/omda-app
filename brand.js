@@ -20,16 +20,20 @@
     }
   };
   window.OMDA_BRANDS = BRANDS;
+  /* الافتراضي في الملف: بيتغيّر بنشر بيلد، ومش محتاج تلمس الموبايل */
+  var ACTIVE = 'general';
   var saved = null;
   try { saved = localStorage.getItem('omda-brand.v1'); } catch (e) {}
-  var key = BRANDS[saved] ? saved : 'general';
+  var key = BRANDS[saved] ? saved : (BRANDS[ACTIVE] ? ACTIVE : 'general');
   window.OMDA_BRAND_KEY = key;
   window.OMDA_BRAND = BRANDS[key];
+  try { document.documentElement.className = (document.documentElement.className + ' brand-' + key).trim(); } catch (e) {}
   window.omdaSetBrand = function (k) {
     if (!BRANDS[k]) return false;
     try { localStorage.setItem('omda-brand.v1', k); } catch (e) {}
     window.OMDA_BRAND_KEY = k;
     window.OMDA_BRAND = BRANDS[k];
+    try { document.documentElement.className = document.documentElement.className.replace(/brand-\w+/g,'').trim() + ' brand-' + k; } catch (e) {}
     try { location.reload(); } catch (e) {}
     return true;
   };
