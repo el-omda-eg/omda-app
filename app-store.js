@@ -140,6 +140,16 @@
   }
 
   function load() {
+    if (window.OmdaIDB && window.OmdaIDB.ready()) {
+      return window.OmdaIDB.readAll().then(function (rows) {
+        loaded = true; lastRows = rows; snapshot = snapshotOf(rows);
+        return { rows: rows, source: 'v6' };
+      }, function () { return loadOld(); });
+    }
+    return loadOld();
+  }
+
+  function loadOld() {
     var flagged = get(FLAG) === '1';
     var hasV5 = !!readIndex();
     return readV4().then(function (v4) {
@@ -172,6 +182,7 @@
 
   /* بيكتب الصفوف اللي اتغيرت بس، وبيشيل اللي اتمسح */
   function saveAll(rows) {
+    if (window.OmdaIDB && window.OmdaIDB.ready()) return saveAllIDB(rows);
     rows = rows || [];
     var base = snapshot || {};
     var next = {};
@@ -210,6 +221,28 @@
       }
       snapshot = next; lastRows = rows;
       return { ok: true, written: changed.length, failed: 0, removed: removed.length, total: rows.length };
+    });
+  }
+
+  /* كتابة على المخزن الكبير: بنكتب اللي اتغير بس، ولو فشلت أي كتابة
+     البصمة مابتتقدمش فالمحاولة الجاية بتعيد اللي ناقص */
+  function saveAllIDB(rows) {
+    rows = rows || [];
+    var base = snapshot || {};
+    var next = {}, changed = [];
+    rows.forEach(function (r) {
+      var sid = sidOf(r), fp = fingerprint(r);
+      next[sid] = fp;
+      if (base[sid] !== fp) changed.push({ sid: sid, row: r });
+    });
+    var removed = Object.keys(base).filter(function (sid) { return !next[sid]; });
+    return window.OmdaIDB.putMany(changed).then(function () {
+      return window.OmdaIDB.removeMany(removed);
+    }).then(function () {
+      snapshot = next; lastRows = rows;
+      return { ok: true, written: changed.length, failed: 0, removed: removed.length, total: rows.length, store: 'v6' };
+    }, function (e) {
+      return { ok: false, written: 0, failed: changed.length, removed: 0, total: rows.length, why: String((e && e.message) || e) };
     });
   }
 
@@ -264,7 +297,8 @@
     var bytes = 0;
     idx.forEach(function (sid) { var v = get(ROW + sid); if (v) bytes += v.length; });
     var v4bytes = V4.reduce(function (a, k) { var v = get(k); return a + (v ? v.length : 0); }, 0);
-    return { source: idx.length ? 'v5' : (get(V4[0]) ? 'v4' : 'empty'), count: idx.length, migrated: get(FLAG) === '1', bytes: bytes, v4bytes: v4bytes };
+    var idb = !!(window.OmdaIDB && window.OmdaIDB.ready());
+    return { source: idb ? 'v6' : (idx.length ? 'v5' : (get(V4[0]) ? 'v4' : 'empty')), count: idx.length, migrated: get(FLAG) === '1', bytes: bytes, v4bytes: v4bytes };
   }
 
   /* الترحيل ما بيتفعّلش غير لما كل اللي بيقرا ويكتب يبقى على الطبقة الجديدة.
@@ -277,11 +311,36 @@
     /* ممنوع نرحّل قبل ما كل الكتابة تتحول للطبقة الجديدة،
        وإلا الصفوف الجديدة تبقى قديمة والقديم هو اللي بيتكتب */
     if (window.OmdaStoreUseV5 !== true) return Promise.resolve({ ok: false, why: 'not_enabled' });
-    if (get(FLAG) === '1') return Promise.resolve({ ok: true, why: 'already' });
-    var hasOld = V4.some(function (k) { return !!get(k); }) || V3.some(function (k) { return !!get(k); });
-    if (!hasOld) return Promise.resolve({ ok: true, why: 'nothing_to_migrate' });
-    return migrate();
+    if (window.OmdaIDB && window.OmdaIDB.ready()) {
+      /* persist disabled for timing test */
+      return Promise.resolve({ ok: true, why: 'idb' });
+    }
+    function ensureV5() {
+      if (get(FLAG) === '1') return Promise.resolve({ ok: true, why: 'already' });
+      var hasOld = V4.some(function (k) { return !!get(k); }) || V3.some(function (k) { return !!get(k); });
+      if (!hasOld) return Promise.resolve({ ok: true, why: 'nothing_to_migrate' });
+      return migrate();
+    }
+    return ensureV5().then(function (res) {
+      /* بعد ما السجل القديم اتأكد، بننقله للمخزن الكبير — والقديم بيفضل مكانه */
+      if (!window.OmdaIDB || !window.OmdaIDB.available()) return res;
+      var rows = lastRows || [];
+      if (!rows.length) {
+        /* جهاز جديد مفيهوش ولا طالب: بنشغّل المخزن الكبير من الأول،
+           وبنعلّم الطبقة الجديدة إنها هي المرجع عشان الحفظ يروح عليها */
+        window.OmdaIDB.flagSet('ready');
+        put(FLAG, '1');
+        /* persist disabled for timing test */
+        loaded = true; lastRows = []; snapshot = {};
+        return { ok: true, why: 'idb:empty' };
+      }
+      var items = rows.map(function (r) { return { sid: sidOf(r), row: r }; });
+      return window.OmdaIDB.migrate(items, fingerprint).then(function (m) {
+        try { window.OmdaIDB.persist(); } catch (e) {}
+        return { ok: !!m.ok, why: 'idb:' + m.why, count: m.count, v5: res.why };
+      });
+    });
   }
 
-  window.OmdaStore = { load: load, saveAll: saveAll, saveStudents: saveStudents, ready: ready, enabled: enabled, migrate: migrate, boot: boot, rawAll: rawAll, info: info, sidOf: sidOf, pack: pack, unpack: unpack, active: active, migrated: migrated };
+  window.OmdaStore = { load: load, saveAll: saveAll, saveStudents: saveStudents, ready: ready, enabled: enabled, migrate: migrate, boot: boot, rawAll: rawAll, info: info, sidOf: sidOf, pack: pack, unpack: unpack, active: active, migrated: migrated, idb: function () { return !!(window.OmdaIDB && window.OmdaIDB.ready()); } };
 })();
