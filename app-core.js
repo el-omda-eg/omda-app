@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T02-00Z";
+var BUILD="2026-12-28T03-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T02-00Z";
+  var BUILD="2026-12-28T03-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
@@ -368,6 +368,8 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 
   /* جهاز المساعد مبيوصلش لرسالة لطالب ولا لولي أمر: الأزرار بتتشال من الشاشة */
   var MSG_TXT = /رسالة لولي الأمر|رسالة للطالب|ابعت الكارت|رسايل المجموعة|افتح واتساب/;
+  /* شاشة المزامنة على جهاز المساعد: زامن الآن وبس */
+  var HIDE_EXACT = ['تغيير السيرفر', 'انسخ كود السيرفر', 'فصل الجهاز ده', 'دعوة جهاز جديد', 'الأجهزة'];
   var hid = [];
   function hideMsg() {
     if (isOwner()) {
@@ -383,7 +385,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
       var hit = /^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com|whatsapp:)/i.test(href);
       if (!hit) {
         var t = (el.textContent || '').trim();
-        hit = !!t && t.length <= 40 && MSG_TXT.test(t);
+        hit = !!t && t.length <= 40 && (MSG_TXT.test(t) || HIDE_EXACT.indexOf(t) >= 0);
       }
       if (hit) { el.style.setProperty('display', 'none', 'important'); if (hid.indexOf(el) < 0) hid.push(el); }
     }
