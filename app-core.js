@@ -263,7 +263,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
     try{ if(sessionStorage.getItem("omda-pill-off")===BUILD) return; }catch(e){}
     pill=document.createElement("div");
     pill.setAttribute("dir","rtl");
-    pill.style.cssText="position:fixed;left:104px;right:12px;bottom:calc(62px + env(safe-area-inset-bottom));z-index:2147483000;background:#0e6b5f;color:#eaf7f4;border:1px solid #14897a;border-radius:14px;padding:10px 44px 10px 14px;font:inherit;font-size:15px;font-weight:700;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
+    pill.style.cssText="position:relative;margin:8px 12px 0 12px;z-index:2147483000;background:#0e6b5f;color:#eaf7f4;border:1px solid #14897a;border-radius:14px;padding:10px 44px 10px 14px;font:inherit;font-size:15px;font-weight:700;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer";
     var txt=document.createElement("span");
     txt.textContent=label;
     var x=document.createElement("button");
@@ -275,7 +275,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
     pill.appendChild(txt);
     pill.appendChild(x);
     pill.onclick=function(){ try{ txt.textContent="بحدّث…"; }catch(e){} hardReload(); };
-    document.body.appendChild(pill);
+    try{ document.body.insertBefore(pill, document.body.firstChild); }catch(e){ document.body.appendChild(pill); }
     setTimeout(function(){ hidePill(false); },20000);
   }
   try{ window.omdaUpdateNotice = showPill; }catch(e){}
