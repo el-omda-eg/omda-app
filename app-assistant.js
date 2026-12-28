@@ -1813,6 +1813,10 @@
   function findStudent(l, code, group, grade) {
     var c = String(code || '').replace(/^0+/, '');
     if (!c) return [];
+    /* الصف والمجموعة من كلامه هو، مش من الخطة: الموديل بيرجع grade فاضي كتير */
+    var said = norm(wordsToDigits(turn.text || ''));
+    if (!grade) grade = gradeFrom(said);
+    if (!group) group = groupFrom(said, l);
     var pool = (l || []);
     /* الصف اللي في السؤال بيحدّد الطالب: الكود بيتكرر بين الصفوف */
     if (grade) pool = pool.filter(function (s) { return String(s.grade || '').trim() === String(grade).trim(); });
@@ -1918,8 +1922,17 @@
     var tDig = lat(t).replace(/[^0-9]/g, '');
     if (/(هاتلي|هات|جيبلي|جيب|وريني|بيانات|كشف|ملف|مين)/.test(t) && tDig) {
       var sL = null;
-      var exact = l.filter(function (s0) { return String(s0.roll || '').trim() === tDig; });
-      if (!exact.length) exact = l.filter(function (s0) { return String(s0.code || '').trim() === tDig; });
+      var grSaid = gradeFrom(t);
+      var byRoll = l.filter(function (s0) { return String(s0.roll || '').trim() === tDig; });
+      var exact = byRoll.length ? byRoll : l.filter(function (s0) { return String(s0.code || '').trim() === tDig; });
+      if (grSaid) {
+        var inGrade = exact.filter(function (s0) { return String(s0.grade || '').trim() === grSaid; });
+        if (inGrade.length) exact = inGrade;
+      }
+      if (g) {
+        var inGroup = exact.filter(function (s0) { return String(s0.group || '').trim() === g; });
+        if (inGroup.length) exact = inGroup;
+      }
       if (exact.length) sL = exact[0];
       if (!sL) { try { sL = findStudent(l, tDig); } catch (e) { sL = null; } }
       if (!sL || !sL.name) { try { var rs0 = resolveStudent(t); sL = (rs0 && rs0.hits && rs0.hits.length === 1) ? rs0.hits[0] : null; } catch (e2) { sL = null; } }
@@ -3091,7 +3104,12 @@
           /* الكود موجود في المنصة بس التصفية بالصف ضيّقت النتيجة: بنجيب كل اللي بالكود */
           if (!w.hits.length && w.code) {
             var cc = String(w.code).replace(/^0+/, '');
-            w.hits = list().filter(function (s) { return String(s.code || '').replace(/^0+/, '') === cc; });
+            var gSaid = gradeFrom(norm(wordsToDigits(text)));
+            w.hits = list().filter(function (s) {
+              if (String(s.code || '').replace(/^0+/, '') !== cc) return false;
+              if (gSaid && String(s.grade || '').trim() !== gSaid) return false;
+              return true;
+            });
           }
           if (w.hits.length === 1) {
             var sa = studentAnswer(w.hits[0], topicOf(norm(wordsToDigits(text))));
