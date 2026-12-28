@@ -1,6 +1,6 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T13-00Z";
+var BUILD="2026-12-28T14-00Z";
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +248,7 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T13-00Z";
+  var BUILD="2026-12-28T14-00Z";
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
