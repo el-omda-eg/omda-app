@@ -2866,6 +2866,24 @@
     return { hits: hits, code: code, group: group || mem.group, name: name };
   }
 
+  /* الصفوف بأسمائها — من غير ما نعتمد على أي حاجة برة المكان ده */
+  var GN = { '1': 'الصف الأول الثانوي', '2': 'الصف الثاني الثانوي', '3': 'الصف الثالث الثانوي' };
+  /* سطر طالب واحد: الكود — الاسم — الصف — المجموعة */
+  function studentLine(s) {
+    var bits = [];
+    if (s && s.code) bits.push('الكود ' + String(s.code));
+    bits.push((s && s.name) ? String(s.name) : 'بدون اسم');
+    bits.push((s && GN[s.grade]) ? GN[s.grade] : 'من غير صف');
+    bits.push((s && s.group) ? ('مجموعة ' + s.group) : 'بدون مجموعة');
+    return bits.join(' — ');
+  }
+  /* أكتر من طالب بنفس الكود: بنسميهم كلهم ونسأل عن المجموعة */
+  function manyLine(hits) {
+    var lines = [];
+    for (var i = 0; i < hits.length && i < 6; i++) lines.push(studentLine(hits[i]));
+    return 'فيه أكتر من طالب بالكود ده: ' + lines.join('، ') + '. تحب أنهي واحد؟ قول اسم المجموعة.';
+  }
+
   function showAnswer(a) {
     state.cmd = null;
     state.pending = false;
@@ -3070,10 +3088,18 @@
         /* الموديل مقالش أي معلومة — بنجاوب من البيانات نفسها أو نقول مش عندنا */
         var loc = answerLocal(text) || (function () {
           var w = resolveStudent(text);
+          /* الكود موجود في المنصة بس التصفية بالصف ضيّقت النتيجة: بنجيب كل اللي بالكود */
+          if (!w.hits.length && w.code) {
+            var cc = String(w.code).replace(/^0+/, '');
+            w.hits = list().filter(function (s) { return String(s.code || '').replace(/^0+/, '') === cc; });
+          }
           if (w.hits.length === 1) {
             var sa = studentAnswer(w.hits[0], topicOf(norm(wordsToDigits(text))));
             if (sa) return sa;
+            /* طالب واحد اتحدد: بنقوله مين هو بدل «مش عندي المعلومة» */
+            return { text: studentLine(w.hits[0]) };
           }
+          if (w.hits.length > 1) return { text: manyLine(w.hits) };
           return null;
         })();
         if (loc) { showAnswer(loc); resumeSoon(); return; }
@@ -3086,6 +3112,11 @@
         group: String(a.group || ''), grade: String(a.grade || ''), hw: String(a.hw || ''), exam: String(a.exam || ''),
         present: a.present !== false, raw: text.trim(), ai: true
       };
+      /* خطة مش مفهومة ماينفعش تعرض كارت فيه «تمام» — بنقف هنا */
+      if (!({ add: 1, grades: 1, read: 1, lookup: 1, att: 1, pay: 1 })[aiCmd.kind]) {
+        state.err = 'مش فاهم الأمر ده — مقدرتش أحدد المطلوب. جرب تقوله بطريقة تانية.';
+        render(); resumeSoon(); return;
+      }
       if (aiCmd.kind === 'att' || aiCmd.kind === 'pay') {
         var hits1 = aiCmd.code ? findStudent(list(), aiCmd.code, aiCmd.group)
                                : (aiCmd.name ? findByName(list(), aiCmd.name) : []);
