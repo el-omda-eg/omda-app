@@ -1,6 +1,16 @@
 (function(){
 if(!("serviceWorker" in navigator))return;
-var BUILD="2026-12-28T26-00Z";
+/* نفس قاعدة البناء: الـ?v= اللي في index.html */
+var BUILD=(function(){
+  try{
+    var s=document.currentScript;
+    if(!s){ var all=document.getElementsByTagName("script");
+      for(var i=all.length-1;i>=0;i--){ if(/app-core\.js/.test(all[i].src||"")){ s=all[i]; break; } } }
+    var m=s&&/[?&]v=([^&]+)/.exec(s.src||"");
+    if(m&&m[1]) return decodeURIComponent(m[1]);
+  }catch(e){}
+  return "2026-12-28T28-00Z";
+})();
 var had=!!navigator.serviceWorker.controller,once=false;
 /* النسخة الجديدة بتاخد مكان القديمة من غير ما نعيد تحميل الصفحة اللي قدامه.
    اللي بيقرر يعمل تحديث دلوقتي هو شريط «في تحديث جديد للمنصة — دوس هنا»،
@@ -248,7 +258,19 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
 ;
 
 (function(){
-  var BUILD="2026-12-28T26-00Z";
+  /* البناء اللي الصفحة شايلاه = الـ?v= اللي في index.html، مش رقم مكتوب هنا.
+     قبل كده كان رقم ثابت محدش بيغيّره، فالصفحة تفضل فاكرة نفسها نسخة قديمة
+     مهما مسحنا الكاش، وشريط «في تحديث جديد» يفضل راجع كل مرة. */
+  var BUILD=(function(){
+    try{
+      var s=document.currentScript;
+      if(!s){ var all=document.getElementsByTagName("script");
+        for(var i=all.length-1;i>=0;i--){ if(/app-core\.js/.test(all[i].src||"")){ s=all[i]; break; } } }
+      var m=s&&/[?&]v=([^&]+)/.exec(s.src||"");
+      if(m&&m[1]) return decodeURIComponent(m[1]);
+    }catch(e){}
+    return "2026-12-28T28-00Z";
+  })();
   var pill=null;
   function hidePill(keepOff){
     try{ if(pill&&pill.parentNode) pill.parentNode.removeChild(pill); }catch(e){}
@@ -282,9 +304,14 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
   /* تحديث حقيقي: بنمسح الكاش وبنشيل الـservice worker القديم قبل ما نعيد التحميل،
      وبعدها بنفتح الصفحة ببارامتر جديد عشان السيرفر والكاش ميرجعوش النسخة القديمة. */
   var reloading=false;
+  function lastReloadAt(){ try{ return Number(sessionStorage.getItem("omda-reload-at")||0)||0; }catch(e){ return 0; } }
+  function markReload(){ try{ sessionStorage.setItem("omda-reload-at",String(Date.now())); }catch(e){} }
   function hardReload(){
     if(reloading) return;
+    /* دوسة تانية ورا الأولى بثانية: مفيش إعادة تحميل تانية */
+    if(Date.now()-lastReloadAt()<6000) return;
     reloading=true;
+    markReload();
     var go=function(){
       try{
         var u=new URL(location.href);
@@ -325,7 +352,14 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
           var go=function(){
             var p=null;
             try{ p=caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){ return caches.delete(k); })); }); }catch(e){}
-            Promise.resolve(p).catch(function(){}).then(function(){ try{ location.reload(); }catch(e){} });
+            Promise.resolve(p).catch(function(){}).then(function(){
+              try{
+                var u=new URL(location.href);
+                u.searchParams.set("b",String(j.build));
+                u.searchParams.set("t",String(Date.now()));
+                location.replace(u.toString());
+              }catch(e){ try{ location.reload(); }catch(e2){} }
+            });
           };
           try{
             if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
