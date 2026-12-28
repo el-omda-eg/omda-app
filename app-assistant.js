@@ -9,7 +9,7 @@
 (function () {
   var CFG_KEY = 'omda-sync.v1';
   var GRADE_KEY = 'sc-last-grade.v1';
-  var GW_WANT = 'ai-2';
+  var GW_WANT = 'ai-4';
 
   var GRADES = { '1': 'الصف الأول الثانوي', '2': 'الصف الثاني الثانوي', '3': 'الصف الثالث الثانوي' };
   var NO_TAKEN = 'لم يمتحن';
