@@ -17,7 +17,7 @@ var T_STU = '_omda_students';
 var T_META = '_omda_meta';
 var SCHEMA = 1;
 /* رقم نسخة البوابة: الصفحة بتقارنه عشان تعرف إن السيرفر عنده المساعد الذكي */
-var GW_VER = 'ai-3';
+var GW_VER = 'ai-4';
 
 function doPost(e) {
   var res;
@@ -142,7 +142,7 @@ function students_() {
   var map = {};
   for (var i = 0; i < r.length; i++) {
     if (!r[i][0]) continue;
-    map[String(r[i][0])] = { row: i + 2, json: String(r[i][1] || ''), t: Number(r[i][2] || 0), rev: Number(r[i][3] || 0), del: String(r[i][5] || '') };
+    map[String(r[i][0])] = { row: i + 2, json: String(r[i][1] || ''), t: Number(r[i][2] || 0), rev: Number(r[i][3] || 0), dev: String(r[i][4] || ''), del: String(r[i][5] || '') };
   }
   return map;
 }
@@ -297,6 +297,9 @@ function sync_(req) {
   if (!me) return { ok: false, error: 'unauthorized' };
   var since = Number(req.since || 0);
   var local = req.local || [];
+  /* الرفع بقى جوه المزامنة نفسها: طلب واحد بدل اتنين. */
+  var pushed = null;
+  if (req.rows && req.rows.length) pushed = pushRows_(req.rows.slice(0, 400), me);
   var server = students_();
   var rev = Number(metaGet_('rev', 0));
   var need = [], rejects = [], seen = {};
@@ -332,7 +335,9 @@ function sync_(req) {
     seenFp[f2] = 1;
     live++;
   }
-  return { ok: true, rev: rev, need: need, rejects: rejects, pull: pull, serverCount: live, serverRows: Object.keys(server).length };
+  var out = { ok: true, rev: rev, need: need, rejects: rejects, pull: pull, serverCount: live, serverRows: Object.keys(server).length };
+  if (pushed) { out.applied = pushed.applied; out.pushRejects = pushed.rejects; out.rev = pushed.rev; }
+  return out;
 }
 
 /* بصمة الطالب من بياناته، عشان نعرف إن الصفين لنفس الشخص حتى لو المعرف اتغير */
@@ -343,22 +348,49 @@ function fpOf_(json) {
   } catch (e) { return ''; }
 }
 
+/* دمج أول-يفوز لكل حقل: الحقل المسجّل على السيرفر مايتغيّرش، والفاضي بيتاخد
+   من الوارد. بيرجع null لو مفيش أي حقل جديد يتاخد. */
+function mergeFirst_(serverJson, incomingJson) {
+  try {
+    var A = JSON.parse(serverJson), B = JSON.parse(incomingJson);
+    if (!Array.isArray(A) || !Array.isArray(B)) return null;
+    var out = A.slice(), changed = false;
+    for (var i = 0; i < out.length; i++) {
+      if (String(out[i] == null ? '' : out[i]).trim() !== '') continue;
+      var nv = B[i];
+      if (nv == null) continue;
+      if (String(nv) !== String(out[i] == null ? '' : out[i])) { out[i] = nv; changed = true; }
+    }
+    return changed ? JSON.stringify(out) : null;
+  } catch (e) { return null; }
+}
+
 function push_(req) {
   var me = auth_(req);
   if (!me) return { ok: false, error: 'unauthorized' };
   var rows = req.rows || [];
   if (rows.length > 400) return { ok: false, error: 'too_many' };
+  var out = pushRows_(rows, me);
+  return { ok: true, rev: out.rev, applied: out.applied, rejects: out.rejects };
+}
+
+/* رفع الصفوف: قراءة واحدة للجدول، وكتابة واحدة في الآخر.
+   قبل كده كان كل صف بياخد قراءة وكتابة لخلية العداد + كتابة لصفه،
+   فـ ١٥٠ صف كانوا حوالي ٤٥٠ عملية على الشيت. دلوقتي ٣ عمليات. */
+function pushRows_(rows, me) {
   var server = students_();
   var sh = sheet_(T_STU);
-  var applied = 0, rejects = [];
+  var applied = 0, rejects = [], devWrite = String(me.deviceId || '');
+  var rev = Number(metaGet_('rev', 0));
+  var updates = {};      // رقم الصف -> القيم
+  var newRows = [];      // صفوف جديدة تتضاف في الآخر
+
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i], sid = String(r.sid || '');
     if (!sid) continue;
     var t = Number(r.t || 0);
     var S = server[sid];
     if (!S) {
-      /* نفس الطالب ممكن يوصل بمعرف جديد (التطبيق بيعمل sid بنفسه).
-         لو المحتوى مطابق لصف موجود، بنحدّث صفه بدل ما نضيف صف تاني. */
       var want = fpOf_(String(r.json || ''));
       for (var k in server) {
         if (!server.hasOwnProperty(k)) continue;
@@ -366,12 +398,37 @@ function push_(req) {
       }
     }
     if (S && S.t > t) { rejects.push({ sid: sid, t: S.t }); continue; }
-    var rev = nextRev_();
-    if (S) sh.getRange(S.row, 1, 1, 6).setValues([[sid, String(r.json || ''), t, rev, me.deviceId, String(r.del || '')]]);
-    else sh.appendRow([sid, String(r.json || ''), t, rev, me.deviceId, String(r.del || '')]);
-    applied++;
+    if (S && String(S.dev || '') && String(S.dev) !== String(me.deviceId) && (t - S.t) <= 90000 && String(r.json || '') !== S.json) {
+      var keep = mergeFirst_(S.json, r.json);
+      if (keep === null) { rejects.push({ sid: sid, t: S.t, first: true }); continue; }
+      r = { sid: sid, json: keep, t: S.t, del: S.del || '' };
+      t = S.t; devWrite = String(S.dev || me.deviceId || '');
+    }
+    rev++;
+    var vals = [sid, String(r.json || ''), t, rev, devWrite || me.deviceId, String(r.del || '')];
+    if (S) updates[S.row] = vals;
+    else { newRows.push(vals); server[sid] = { row: -1, json: String(r.json || ''), t: t, rev: rev, dev: String(me.deviceId || ''), del: String(r.del || '') }; }
+    applied++; devWrite = String(me.deviceId || '');
   }
-  return { ok: true, rev: Number(metaGet_('rev', 0)), applied: applied, rejects: rejects };
+
+  /* الصفوف المعدّلة: كل مجموعة صفوف متتالية بكتابة واحدة */
+  var keys = Object.keys(updates).map(Number).sort(function (a, b) { return a - b; });
+  var bi = 0;
+  while (bi < keys.length) {
+    var start = keys[bi], block = [updates[start]], bj = bi + 1;
+    while (bj < keys.length && keys[bj] === keys[bj - 1] + 1) { block.push(updates[keys[bj]]); bj++; }
+    sh.getRange(start, 1, block.length, 6).setValues(block);
+    bi = bj;
+  }
+
+  /* الصفوف الجديدة: بتتضاف ورا آخر صف، فكتابة واحدة */
+  if (newRows.length) {
+    var last = sh.getLastRow();
+    sh.getRange(last + 1, 1, newRows.length, 6).setValues(newRows);
+  }
+
+  if (applied) metaSet_('rev', rev);
+  return { rev: rev, applied: applied, rejects: rejects };
 }
 
 /* ============================================================================
