@@ -845,9 +845,11 @@
     }).catch(function () {});
   }
 
+  function groupLinkSet(group, token) { return authed({ action: 'groupLink', group: group, token: token }); }
+
   window.OmdaSync = {
     syncNow: syncOnce, cfg: cfg, createVault: createVault, joinVault: joinVault,
-    makeInvite: makeInvite, listDevices: listDevices, revokeDevice: revokeDevice,
+    makeInvite: makeInvite, listDevices: listDevices, revokeDevice: revokeDevice, groupLink: groupLinkSet,
     open: open, readRows: readRows, writeRows: writeRows,
     /* كل صفوف السيرفر الحقيقية (مش عدد): بنسأل السيرفر من الأول (since=0)
        عشان المسح يعرف يمسح طلبة موجودين على السيرفر ومش على الجهاز. */
@@ -879,6 +881,72 @@
         }).filter(function (r) { return !!r.sid; });
       }).catch(function () { return []; });
     }
+  };
+
+  /* لينك كارت المجموعة: من شاشة المجموعات، للمالك بس */
+  function glMsg(out, t, ok) {
+    var m = el('div', { style: 'margin-top:8px;font-size:13px;color:' + (ok ? '#9fe8dc' : '#ff8a80'), text: t });
+    out.appendChild(m);
+  }
+  window.OmdaGroupLink = function (group, names) {
+    var c = cfg() || {};
+    if (!c.url) return;
+    var oldEl = document.getElementById('omda-gl');
+    if (oldEl && oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
+    var wrap = el('div', { id: 'omda-gl' });
+    wrap.setAttribute('dir', 'rtl');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:rgba(4,20,24,.94);display:flex;align-items:flex-start;justify-content:center;padding:18px;overflow:auto';
+    var box = el('div');
+    box.style.cssText = 'width:100%;max-width:420px;background:#08262a;border:1px solid rgba(94,234,212,.3);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px';
+    var h = el('div');
+    h.style.cssText = 'font-size:1.15rem;font-weight:800;color:#f2fbfa';
+    h.textContent = 'لينك كارت ' + group;
+    box.appendChild(h);
+    var out = el('div');
+    box.appendChild(out);
+    function showLink(tok) {
+      var s64 = '';
+      try { s64 = btoa(unescape(encodeURIComponent(String(c.url || '')))); } catch (e) {}
+      var link = PLATFORM_URL + 'card.html#t=' + encodeURIComponent(tok) + '&s=' + encodeURIComponent(s64);
+      out.innerHTML = '';
+      var line = el('div');
+      line.style.cssText = 'font-size:12px;direction:ltr;text-align:left;word-break:break-all;color:#9fe8dc';
+      line.textContent = link;
+      out.appendChild(line);
+      var row = el('div');
+      row.style.cssText = 'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap';
+      row.appendChild(el('button', { style: BTN2, text: 'انسخ اللينك', onclick: function () { copyText(link).then(function () { glMsg(out, 'اتنسخ ✓', true); }).catch(function () { glMsg(out, 'مقدرتش أنسخ', false); }); } }));
+      row.appendChild(el('button', { style: BTN2, text: 'جدّد اللينك', onclick: function () { make(); } }));
+      out.appendChild(row);
+    }
+    function make() {
+      var tok = '';
+      try {
+        var a = new Uint8Array(12);
+        (window.crypto || window.msCrypto).getRandomValues(a);
+        tok = Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      } catch (e) { tok = 'T' + String(Date.now()) + String(Math.random()).slice(2, 10); }
+      out.innerHTML = '';
+      glMsg(out, 'بجيب اللينك…', true);
+      groupLinkSet(group, tok).then(function (r) {
+        if (!r || !r.ok) { out.innerHTML = ''; glMsg(out, r && r.error === 'not_admin' ? 'اللينك بيتعمل من جهاز صاحب المنصة بس.' : 'مقدرتش أعمل اللينك.', false); return; }
+        showLink(r.token || tok);
+      }).catch(function () { out.innerHTML = ''; glMsg(out, 'مقدرتش أعمل اللينك. اتأكد إن النت شغال.', false); });
+    }
+    if (names && names.length) {
+      var lst = el('div');
+      lst.style.cssText = 'border-top:1px solid rgba(94,234,212,.18);padding-top:10px;font-size:13px;color:#a9c9c6;max-height:32vh;overflow:auto';
+      var t = el('div');
+      t.style.cssText = 'font-weight:700;color:#f2fbfa;margin-bottom:6px';
+      t.textContent = 'الطلبة (' + names.length + ')';
+      lst.appendChild(t);
+      names.forEach(function (n) { var d = el('div'); d.textContent = '• ' + n; lst.appendChild(d); });
+      box.appendChild(lst);
+    }
+    box.appendChild(el('button', { style: BTN2, text: 'إغلاق', onclick: function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); } }));
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    make();
   };
 
   function boot() {
