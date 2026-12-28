@@ -194,7 +194,7 @@
     var ts = lsGet(TS_KEY, {});
     var now = Date.now();
     var t0 = now;
-    var rows, manifest = [], byId = {};
+    var rows, manifest = [], byId = {}, dirty = {};
 
     return readRows().then(function (list) {
       rows = list;
@@ -217,7 +217,7 @@
         var sid = row[22];
         var json = JSON.stringify(row);
         return sha256(json).then(function (h) {
-          if (ts[sid] !== h) { ts[sid] = h; /* تغير محلي */ }
+          if (ts[sid] !== h) { ts[sid] = h; dirty[sid] = true; /* تغير محلي لازم يترفع */ }
           manifest.push({ sid: sid, h: h, t: ts[sid + ':t'] || 0 });
         });
       });
@@ -243,6 +243,31 @@
           need[r.sid] = false;
         });
 
+        /* الصفوف اللي اتغيرت على الجهاز ده لازم تترفع. من غير كده الدفع
+           والحضور يفضلوا على الجهاز لوحده وميوصلوش للسيرفر ولا لجهاز تاني. */
+        var pushSet = {};
+        Object.keys(dirty).forEach(function (sid) {
+          var s0 = serverRows[sid], loc = byId[sid];
+          if (s0 && Number(s0.t || 0) > (ts[sid + ':t'] || 0)) {
+            /* السيرفر أحدث من اللي إحنا عارفينه: بناخد نسخته وبنسدّ الحقول
+               الفاضية من نسختنا، وبعدين نرفع المدمج — مش بنرمي تغييرنا. */
+            if (!loc) return;
+            var srv = null;
+            try { srv = JSON.parse(s0.json); } catch (e) { srv = null; }
+            if (!Array.isArray(srv)) return;
+            var out0 = srv.slice();
+            for (var q = 0; q < out0.length; q++) {
+              if (String(out0[q] == null ? '' : out0[q]).trim() === '' && String(loc[q] == null ? '' : loc[q]).trim() !== '') out0[q] = loc[q];
+            }
+            out0[22] = sid; out0[23] = s0.del || '';
+            byId[sid] = out0;
+            changed = true;
+          }
+          need[sid] = true;
+          pushSet[sid] = true;
+        });
+
+
         function merge() {
         /* دمج اللي جاي من السيرفر */
         var merged = rows.slice();
@@ -251,6 +276,10 @@
         var pulled = 0;
         var addedRows = [];
         Object.keys(serverRows).forEach(function (sid) {
+          if (pushSet[sid]) { /* بنرفع نسختنا (أو المدمجة)، فمش بنستبدلها بنسخة السيرفر */
+            if (index[sid] !== undefined && byId[sid]) merged[index[sid]] = byId[sid];
+            return;
+          }
           var s = serverRows[sid];
           var localT = ts[sid + ':t'] || 0;
           if (s.t < localT && index[sid] !== undefined) return; /* نسختنا أحدث، هترفع */
