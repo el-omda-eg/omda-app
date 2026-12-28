@@ -9,7 +9,9 @@
 (function () {
   var CFG_KEY = 'omda-sync.v1';
   var GRADE_KEY = 'sc-last-grade.v1';
-  var GW_WANT = 'ai-4';
+  var GW_WANT = 'ai-5';
+  /* بنقبل الاتنين: الصفحة تفضل شغالة سواء البوابة اتحدّثت قبله أو بعده */
+  var GW_OK = { 'ai-4': 1, 'ai-5': 1 };
 
   var GRADES = { '1': 'الصف الأول الثانوي', '2': 'الصف الثاني الثانوي', '3': 'الصف الثالث الثانوي' };
   var NO_TAKEN = 'لم يمتحن';
@@ -314,7 +316,7 @@
     if (!c || !c.url || !c.deviceId || !c.key) { state.step = 'gate'; render(); return; }
     post({ action: 'hello' }).then(function (r) {
       if (!r || !r.ok) { state.step = 'gate'; state.err = 'الرابط مش شغال'; render(); return; }
-      if (r.gw !== GW_WANT) { state.step = 'version'; render(); return; }
+      if (!GW_OK[r.gw]) { state.step = 'version'; render(); return; }
       return authed({ action: 'aiStatus' }).then(function (s) {
         if (!s || !s.ok) {
           state.step = s && s.error === 'unauthorized' ? 'gate' : 'key';
