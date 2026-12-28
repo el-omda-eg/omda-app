@@ -20,11 +20,8 @@
   button[disabled] { opacity:.6; }
   .msg { min-height:22px; text-align:center; color:#ff8a80; font-size:.95rem; }
   .msg.ok { color:#9fe8dc; }
-  .card { border:6px solid var(--gold); border-radius:8px; background:linear-gradient(135deg,#06282b,#0b3f3d 55%,#062024); padding:18px; margin-top:8px; }
-  .card .top { color:var(--gold); font-weight:800; font-size:1rem; margin-bottom:10px; }
-  .card .name { font-size:1.6rem; font-weight:800; margin:6px 0 10px; }
-  .card .row { color:#9fd8cc; font-size:1rem; margin:4px 0; }
-  .card .code { color:var(--gold); font-weight:800; font-size:1.5rem; direction:ltr; text-align:right; margin-top:10px; }
+  .card { margin-top:10px; border-radius:10px; overflow:hidden; background:#06282b; }
+  .card img { display:block; width:100%; height:auto; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -50,16 +47,12 @@
     </div>
     <button type="submit" id="go">هات الكارت</button>
     <p class="msg" id="msg" role="status"></p>
-    <div class="card hidden" id="card">
-      <div class="top" id="c-top"></div>
-      <div class="name" id="c-name"></div>
-      <div class="row" id="c-grade"></div>
-      <div class="row" id="c-group"></div>
-      <div class="code" id="c-code"></div>
-    </div>
+    <div class="card hidden" id="card"><img id="c-img" alt="كارت الطالب"></div>
   </form>
 </div>
 <script src="./brand.js"></script>
+<script src="./app-seal.js"></script>
+<script src="./qr.js"></script>
 <script>
 (function () {
   var BR = window.OMDA_BRAND || {};
@@ -76,15 +69,22 @@
   var card = document.getElementById('card');
 
   function neutral() { msg.className = 'msg'; msg.textContent = 'مفيش طالب بالبيانات دي. راجع الأرقام وجرب تاني.'; }
+  var img = document.getElementById('c-img');
+  var lastUrl = '';
+  var GRADES = { '1': 'الأول الثانوي', '2': 'الثاني الثانوي', '3': 'الثالث الثانوي' };
   function show(c) {
-    card.classList.remove('hidden');
-    document.getElementById('c-top').textContent = BR.cardTop || '';
-    document.getElementById('c-name').textContent = c.name || '';
-    document.getElementById('c-grade').textContent = 'الصف: ' + (c.grade === '1' ? 'الأول الثانوي' : c.grade === '2' ? 'الثاني الثانوي' : c.grade === '3' ? 'الثالث الثانوي' : (c.grade || '—'));
-    document.getElementById('c-group').textContent = 'المجموعة: ' + (c.group || '—');
-    document.getElementById('c-code').textContent = 'Code: ' + (c.code || c.roll || '—');
-    msg.className = 'msg ok';
-    msg.textContent = '';
+    if (typeof window.OmdaCard !== 'function') { neutral(); return; }
+    var g = String(c.grade || '');
+    var entry = { name: c.name || '', grade: GRADES[g] || c.grade || '—', group: c.group || '', code: c.code || c.roll || '' };
+    window.OmdaCard(entry).then(function (blob) {
+      if (!blob) { neutral(); return; }
+      if (lastUrl) { try { URL.revokeObjectURL(lastUrl); } catch (e) {} }
+      lastUrl = URL.createObjectURL(blob);
+      img.src = lastUrl;
+      card.classList.remove('hidden');
+      msg.className = 'msg ok';
+      msg.textContent = '';
+    }).catch(function () { neutral(); });
   }
   f.addEventListener('submit', function (ev) {
     ev.preventDefault();
