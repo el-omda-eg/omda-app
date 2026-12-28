@@ -172,8 +172,9 @@ a.sc-gm-btn, a.sc-gm-btn:visited { flex: none; display: inline-flex; align-items
 
 
 /* Teacher panel navigation */
-.sc-owner-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
-.sc-owner-head > *:first-child { flex: 1; min-width: 0; }
+.sc-owner-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.sc-owner-head > .sc-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; margin-block: 2px 0; }
+.sc-owner-head > *:first-child { flex: 1 1 100%; min-width: 0; }
 .sc-owner-gear button { min-width: 48px; min-height: 48px; border: 1px solid var(--ds-hairline); border-radius: 12px; background: var(--ds-raised); color: var(--ds-ink); font-size: 1.35rem; cursor: pointer; }
 .sc-owner-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 0; padding: 4px 8px calc(3px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ds-hairline); background: rgba(3, 16, 17, .98); backdrop-filter: blur(12px); }
 .sc-owner-tabs > * { height: 42px !important; min-height: 42px !important; max-height: 42px !important; padding: 2px 4px !important; font-size: 11.5px !important; line-height: 1.1 !important; border-radius: 12px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
