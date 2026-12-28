@@ -1793,10 +1793,13 @@
     render();
     return true;
   }
-  function findStudent(l, code, group) {
+  function findStudent(l, code, group, grade) {
     var c = String(code || '').replace(/^0+/, '');
     if (!c) return [];
-    var hits = (l || []).filter(function (s) {
+    var pool = (l || []);
+    /* الصف اللي في السؤال بيحدّد الطالب: الكود بيتكرر بين الصفوف */
+    if (grade) pool = pool.filter(function (s) { return String(s.grade || '').trim() === String(grade).trim(); });
+    var hits = pool.filter(function (s) {
       var a = String(s.code || '').replace(/^0+/, ''), b = String(s.roll || '').replace(/^0+/, '');
       return a === c || b === c;
     });
@@ -2838,8 +2841,10 @@
     var code = explicitCode(t);
     var group = groupFrom(t, list());
     if (group) mem.group = group;
+    var grade = gradeFrom(t);
     var name = extractName(text);
-    var hits = code ? findStudent(list(), code, group) : (name ? findByName(list(), name) : []);
+    var hits = code ? findStudent(list(), code, group, grade) : (name ? findByName(list(), name) : []);
+    if (grade && hits.length) hits = hits.filter(function (s) { return String(s.grade || '').trim() === grade; });
     if (!hits.length && !code && !name && /الباقي|الباقيين|هو|باقي/.test(t) && mem.student) hits = [mem.student];
     return { hits: hits, code: code, group: group || mem.group, name: name };
   }
