@@ -17,7 +17,7 @@ var T_STU = '_omda_students';
 var T_META = '_omda_meta';
 var SCHEMA = 1;
 /* رقم نسخة البوابة: الصفحة بتقارنه عشان تعرف إن السيرفر عنده المساعد الذكي */
-var GW_VER = 'ai-4';
+var GW_VER = 'ai-5';
 
 function doPost(e) {
   var res;
@@ -441,10 +441,10 @@ function pushRows_(rows, me) {
 
 var AI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 var AI_MAX_PER_DAY = 150;   /* حاجز أمان ضد الاستهلاك الغير متوقع — مش حد المنتج */
-var AI_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+var AI_DEFAULT_MODEL = 'gemini-3-flash';
 /* الترتيب اللي بنجرب بيه لما الموديل الأساسي يبقى مشغول أو حصته خلصت.
    اللي اتجرب ٢٢/١٢ وردّ فعلًا: 3.1-flash-lite و 3.5-flash-lite و flash-lite-latest و 3-flash-preview. */
-var AI_CHAIN = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-flash-latest'];
+var AI_CHAIN = ['gemini-3-flash', 'gemini-3.1-flash', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 var AI_DEFAULT_MODELS = AI_CHAIN.slice();
 
 function aiProps_() { return PropertiesService.getScriptProperties(); }
@@ -651,7 +651,14 @@ function aiPlanCall_(key, model, text, hint) {
     '- answer: سؤال عن المنصة نفسها (عدد طلبة، متأخرين في المصاريف، محتاجين متابعة). متجاوبش انت، سيبها لنا.',
     '- ask: الكلام ناقص ومحتاج سؤال واحد قصير — حط السؤال في ask.',
     '- none: الكلام مش أمر على المنصة ولا سؤال عنها.',
+    'أمثلة من كلامه هو بالحرف:',
+    '- «بيانات الطالب رقم ٤٢ في الصف الأول الثانوي» = read + code 42 + grade 1.',
+    '- «عايز اسم الطالب رقم ٣٠ في الصف الأول الثانوي» = lookup + code 30 + grade 1.',
+    '- «هاتلي طالب ٣٠» = read + code 30، من غير grade.',
+    '- «كام واحد في مجموعة قياس؟» = answer.',
+    '- «مين متأخر في الفلوس؟» = answer.',
     'أمثلة:',
+
     '- «هات لي المعلومات عن الطالب أحمد» / «قولي بيانات أحمد» / «عايز أعرف حاجة عن أحمد» = read + name.',
     '- «أحمد جاب ١٨ في الواجب» = grades + name + hw.',
     '- «الكود ٢٠٥ ده بتاع مين» = lookup + code.',
@@ -665,6 +672,7 @@ function aiPlanCall_(key, model, text, hint) {
     'grade: "1" أو "2" أو "3" لو الصف اتقال (الأول/الثاني/الثالث الثانوي).',
     'المجموعات الموجودة: ' + (groups || '(مفيش)'),
     'قواعد: متخمنش اسم أو رقم مش متقال. لو الكلام مش واضح رجّع none.',
+    'الصف والمجموعة الصفحة بتقراهم من كلامه بنفسها، فلو مش متأكد منهم سيبهم فاضيين — متخمنهمش.',
     'كلام المدرس: "' + text + '"'
   ].join('\n');
   var body = {
