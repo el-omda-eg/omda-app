@@ -339,7 +339,9 @@
           } catch (e) {}
           return writeRows(merged).then(function (ok) {
             out.written = ok;
-            if (ok) out.reload = true;
+            /* ريفريش بس لما حاجة نزلت من السيرفر. لو إحنا اللي رفعنا بس،
+               الصفحة عندها البيانات أصلاً والريفريش بيضيّع ثانية أو اتنين. */
+            if (ok && out.pulled > 0) out.reload = true;
             return out;
           });
         });
