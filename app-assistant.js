@@ -1122,6 +1122,9 @@
   function explicitCode(t) {
     var m = /(?:كود|كشف|رقم الكشف|رقم الطالب|رقمه|كوده)\s*(\d{1,6})/.exec(t);
     if (m) return m[1];
+    /* «رقم ٣٠» من غير كلمة الطالب */
+    var m2 = /(?:^|\s)رقم\s+(\d{1,6})(?:\s|$)/.exec(t);
+    if (m2) return m2[1];
     return '';
   }
   function parseCommand(raw, ctx) {
@@ -1393,6 +1396,20 @@
       }
     });
     return best;
+  }
+  /* الصف من السؤال: «أول ثانوي» / «الصف الأول الثانوي» / «تانية ثانوي» */
+  function gradeFrom(t) {
+    var n = norm(String(t || ''));
+    if (!n) return '';
+    var sec = /ثانوي|ثانويه|ثانوى/.test(n);
+    var ord1 = /(?:^|\s)(?:ال)?(?:اول|اولي|اولى)(?:\s|$)/.test(n);
+    var ord2 = /(?:^|\s)(?:ال)?(?:تاني|ثاني|تانيه|ثانيه)(?:\s|$)/.test(n);
+    var ord3 = /(?:^|\s)(?:ال)?(?:تالت|ثالث|تالته|ثالثه)(?:\s|$)/.test(n);
+    var withGrade = /(?:^|\s)(?:الصف|صف|لصف)(?:\s|$)/.test(n);
+    if (ord1 && (sec || withGrade)) return '1';
+    if (ord2 && (sec || withGrade)) return '2';
+    if (ord3 && (sec || withGrade)) return '3';
+    return '';
   }
   /* عربي سليم: ١ طالب، ٢ طالبين، ٣–١٠ طلاب، ١١+ طالب */
   function pl(n, one, two, many) {
@@ -2885,7 +2902,7 @@
     refreshRows().then(function () {
       if (my !== turn.id) return;
       try { handleInner(t); } catch (e) {
-        state.err = 'حصلت مشكلة وأنا بفهم الأمر. جرب تاني.';
+        state.err = 'حصلت مشكلة وأنا بفهم الأمر' + ((e && e.message) ? ' (' + e.message + ')' : '') + '. جرب تاني.';
         render();
       }
       if (!awaiting() && state.queue && state.queue.length) {
