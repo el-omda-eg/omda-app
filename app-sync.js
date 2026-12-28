@@ -670,7 +670,9 @@
         listDevices().then(function (r) {
           out.innerHTML = '';
           if (!r.ok) { out.appendChild(msg('قايمة الأجهزة بتظهر على جهاز محمد الأساسي.', false)); return; }
-          (r.devices || []).forEach(function (d) {
+          /* الجهاز الملغي بيتشال من القايمة هنا بس. الإلغاء نفسه على السيرفر
+             ما بيتغيّرش: الجهاز لسه مرفوض وبيتمسح من عنده أول ما يتصل. */
+          (r.devices || []).filter(function (d) { return !d.revoked; }).forEach(function (d) {
             var row = el('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #123' }, [
               el('div', { style: 'flex:1' }, [
                 el('div', { style: 'font-weight:700', text: d.label || d.id }),
