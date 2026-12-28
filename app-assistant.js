@@ -1691,6 +1691,25 @@
       };
     }
 
+    /* درجات المجموعة كلها — قايمة بكل طالب ومتوسطه، بترتيب الكشف */
+    if (g && /(درجات|نتايج|نتائج)/.test(t) && !explicitCode(t)) {
+      var pG = null;
+      try { pG = pickStudent(t, l, g, /درجات|نتايج|نتائج|كلها|كل|المجموعه|مجموعه|من اول السنه|من الاول/g); } catch (eG) { pG = null; }
+      if (!pG) {
+        var memG = byGroup(pool, g).map(function (s) { return { s: s, gi: gradesInfo(s) }; })
+          .sort(function (a, b) { return String(a.s.roll || a.s.code || '').localeCompare(String(b.s.roll || b.s.code || ''), 'ar', { numeric: true }); });
+        var withGG = memG.filter(function (r) { return !!r.gi; });
+        if (!withGG.length) return { text: 'مفيش درجات متسجلة في ' + gLabel(g) + ' لسه.' };
+        return {
+          text: gLabel(g) + ' — ' + students(withGG.length) + '، متوسط كل واحد من درجاته من أول السنة:',
+          all: true, groupList: true,
+          list: memG.map(function (r) {
+            return rowLine(r.s, r.gi ? (pctTxt(r.gi.avg) + ' · ' + allowN(r.gi.n) + ' درجة') : 'مفيش درجات');
+          })
+        };
+      }
+    }
+
     /* درجات طالب من أول السنة — أسبوع بأسبوع */
     if (/(درجات|درجاته|درجاتها)/.test(t) && /(اول السنه|من الاول|كل الدرجات|كل درجاته|اسبوع باسبوع|من اول|كلها)/.test(t)) {
       var p1 = pickStudent(t, l, g, /من اول السنه|من الاول|كل الدرجات|كل درجاته|اسبوع باسبوع|من اول|كلها/g);
@@ -1918,7 +1937,7 @@
 
     if (/(مين في|مين ف |اعضاء|طلبه مجموعه|طلبة مجموعه)/.test(t) && g) {
       var mem = l.filter(function (s) { return String(s.group || '').trim() === g; });
-      return { text: gLabel(g) + ' فيها ' + students(mem.length) + ':', list: mem };
+      return { text: gLabel(g) + ' فيها ' + students(mem.length) + ':', list: mem, groupList: true };
     }
 
     var tDig = lat(t).replace(/[^0-9]/g, '');
@@ -2327,7 +2346,7 @@
     /* الإجابات اللي بتتبني من صفوف الجهاز نفسها مش محتاجة فلتر الأرقام
        (الفلتر شغال عشان يمنع الموديل يخترع كود أو درجة، مش عشان يمنع بياناتنا) */
     var g0 = a && a.grounded === true;
-    var cap = (a && a.all) ? 60 : 12;
+    var cap = (a && a.all) ? 60 : ((a && a.groupList) ? 40 : 12);
     var out = [note(g0 ? String(a.text == null ? '' : a.text) : emit(a.text), P)];
     (a.list || []).slice(0, cap).forEach(function (s) {
       if (s.plain) { out.push(note('• ' + (g0 ? String(s.name == null ? '' : s.name) : emit(s.name)), P)); return; }
