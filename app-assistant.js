@@ -9,9 +9,9 @@
 (function () {
   var CFG_KEY = 'omda-sync.v1';
   var GRADE_KEY = 'sc-last-grade.v1';
-  var GW_WANT = 'ai-6';
+  var GW_WANT = 'ai-8';
   /* بنقبل كل نسخة شغالة: الصفحة تفضل شغالة سواء البوابة اتحدّثت قبله أو بعده */
-  var GW_OK = { 'ai-4': 1, 'ai-5': 1, 'ai-6': 1 };
+  var GW_OK = { 'ai-4': 1, 'ai-5': 1, 'ai-6': 1, 'ai-7': 1, 'ai-8': 1 };
 
   var GRADES = { '1': 'الصف الأول الثانوي', '2': 'الصف الثاني الثانوي', '3': 'الصف الثالث الثانوي' };
   var NO_TAKEN = 'لم يمتحن';
