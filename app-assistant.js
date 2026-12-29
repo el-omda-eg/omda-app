@@ -20,6 +20,11 @@
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function cfg() { return lsGet(CFG_KEY, null); }
+  /* المالك = الجهاز اللي اتربط أول مرة. المساعدين بيسألوا بالكتابة، بس مش بيضيفوا من صورة */
+  function isOwner() {
+    var c = cfg();
+    return !!(c && c.admin);
+  }
 
   function lat(s) {
     return String(s == null ? '' : s)
@@ -479,15 +484,15 @@
       })
     ]));
 
+    /* الترتيب واحد في الحالتين: الصف الأول، وبعده المجموعة — مفيش قراءة
+       من غير ما نعرف الطلبة أو الدرجات بتاعة أنهي مجموعة */
     body.push(el('span', { style: SM, text: 'الصف' }));
     body.push(gradeSelect());
-    if (state.mode === 'grades') {
-      body.push(el('span', { style: SM, text: 'المجموعة' }));
-      body.push(groupSelect(state.rowsCache || []));
-      if (state.rowsCache === undefined) {
-        body.push(note('بقرا طلبة الجهاز…', SM));
-        loadRows().then(function (rows) { state.rowsCache = rows; if (root && state.step === 'home') render(); });
-      }
+    body.push(el('span', { style: SM, text: 'المجموعة' }));
+    body.push(groupSelect(state.rowsCache || []));
+    if (state.rowsCache === undefined) {
+      body.push(note('بقرا طلبة الجهاز…', SM));
+      loadRows().then(function (rows) { state.rowsCache = rows; if (root && state.step === 'home') render(); });
     }
 
     var prev = el('div');
@@ -498,6 +503,8 @@
         onclick: function () { photo = null; render(); }
       }));
     }
+    /* قراءة الصور لصاحب المنصة بس: الجهاز المساعد بيسأل بالكتابة، ومش بيضيف طلبة من صورة */
+    var owner = isOwner();
     var fCam = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' });
     var fGal = el('input', { type: 'file', accept: 'image/*', style: 'display:none' });
     function onPick(e) {
@@ -509,15 +516,19 @@
     }
     fCam.addEventListener('change', onPick);
     fGal.addEventListener('change', onPick);
-    prev.appendChild(el('div', { style: 'display:flex;gap:8px;margin-top:8px' }, [
-      el('button', { style: BTN + ';flex:1', text: 'صوّر', onclick: function () { fCam.click(); } }),
-      el('button', { style: BTN + ';flex:1', text: 'من المعرض', onclick: function () { fGal.click(); } })
-    ]));
+    if (owner) {
+      prev.appendChild(el('div', { style: 'display:flex;gap:8px;margin-top:8px' }, [
+        el('button', { style: BTN + ';flex:1', text: 'صوّر', onclick: function () { fCam.click(); } }),
+        el('button', { style: BTN + ';flex:1', text: 'من المعرض', onclick: function () { fGal.click(); } })
+      ]));
+    } else {
+      prev.appendChild(note('قراءة الصور من صاحب المنصة بس. اسألني بالكتابة وأنا أجاوبك من بيانات الجهاز.', SM));
+    }
     prev.appendChild(fCam); prev.appendChild(fGal);
     if (pickError) prev.appendChild(msg(pickError, false));
     body.push(prev);
 
-    var ready = !!photo && !busy && (state.mode === 'students' || !!state.group);
+    var ready = !!photo && !busy && !!state.group;
     var goOut = el('div');
     body.push(el('button', {
       style: BTN2 + ';width:100%' + (ready ? '' : ';opacity:.5'),
@@ -525,7 +536,7 @@
       onclick: function () { if (!ready) return; doRead(goOut); }
     }));
     body.push(goOut);
-    if (state.mode === 'grades' && !state.group) body.push(note('اختار المجموعة الأول — الدرجات بتتسجل على مجموعة واحدة.', SM));
+    if (!state.group) body.push(note('اختار المجموعة الأول — الطلبة والدرجات بيتسجلوا على مجموعة واحدة.', SM));
     if (state.err) body.push(msg(state.err, false));
 
     root.appendChild(card(body));
@@ -594,6 +605,8 @@
       if (gFrom) { state.grade = gFrom; lsSet(GRADE_KEY, gFrom); }
       if (p.group) {
         p.rows.forEach(function (r) { if (!r.group) r.group = p.group; });
+      } else if (state.group) {
+        p.rows.forEach(function (r) { if (!r.group) r.group = state.group; });
       }
       var v = validateStudents(p.rows, state.grade, state.rowsCache || []);
       res = {
