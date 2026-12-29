@@ -3084,10 +3084,17 @@
     state.err = '';
     state.busy = true;
     L.hold++;
-    render();
-    authed({ action: 'aiPlan', text: text, hint: { groups: state.groups || [] } }).then(function (r) {
+    var settled = false;
+    function done() {
+      if (settled) return false;
+      settled = true;
       state.busy = false;
       L.hold--;
+      return true;
+    }
+    render();
+    authed({ action: 'aiPlan', text: text, hint: { groups: state.groups || [] } }).then(function (r) {
+      if (!done()) return;
       if (!r) { state.err = 'مش قادر أكلم السيرفر. جرب تاني.'; render(); resumeSoon(); return; }
       if (!r.ok) {
         var why = {
@@ -3181,6 +3188,10 @@
       L.hold--;
       state.err = 'مقدرتش أفهم الأمر (مشكلة في الاتصال).';
       render(); resumeSoon();
+    }).catch(function () {
+      if (!done()) return;
+      state.err = 'السيرفر أخد وقت ومردّش. جرب تاني بعد شوية — أو قول الأمر بالكود: «رقم ١١ جاب ١٨ في الواجب».';
+      render(); resumeSoon();
     });
   }
 
@@ -3196,14 +3207,28 @@
     }, 250);
   }
 
+  /* سقف زمني: لو السيرفر ما ردّش، الشاشة ماتفضلش واقفة على «بفهم الأمر» */
+  function withTimeout(p, ms, tag) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var t = setTimeout(function () {
+        if (done) return;
+        done = true;
+        reject(new Error(tag || 'timeout'));
+      }, ms);
+      p.then(function (v) { if (done) return; done = true; clearTimeout(t); resolve(v); },
+             function (e) { if (done) return; done = true; clearTimeout(t); reject(e); });
+    });
+  }
   function authed(body) {
     var c = null;
     try { c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) {}
     if (!c || !c.url || !c.deviceId || !c.key) return Promise.reject(new Error('not-paired'));
     body.device = c.deviceId;
     body.key = c.key;
-    return fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
+    var job = fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
       .then(function (r) { return r.json(); });
+    return withTimeout(job, body.action === 'aiPlan' ? 45000 : 25000, 'timeout');
   }
 
   /* =====================================================================
