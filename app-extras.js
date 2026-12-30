@@ -56,13 +56,29 @@
             try { var a = JSON.parse(r.json); var nm = String((a && a[1]) || '').trim(); if (nm) names.push(nm); } catch (e) {}
           });
           return {
+            ok: true,
             sids: rows.map(function (r) { return String((r && r.sid) || ''); }).filter(Boolean),
             names: names
           };
-        }).catch(function () { return { sids: [], names: [] }; });
+        }).catch(function () { return { ok: false, sids: [], names: [] }; });
       }
     } catch (e) {}
-    return Promise.resolve({ sids: [], names: [] });
+    return Promise.resolve({ ok: false, sids: [], names: [] });
+  }
+
+  /* نفس السؤال بس من غير ما يبلع الخطأ: بنعرف منه إذا كان السيرفر رفض الطلب
+     ولا هو فعلًا فاضي. من غير ده الشاشة بتقول «السيرفر فاضي» وهي مش عارفة. */
+  function serverProbe() {
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem('omda-sync.v1') || 'null'); } catch (e) { c = null; }
+    if (!c || !c.url || !c.deviceId || !c.key) return Promise.resolve({ ok: false, why: 'not-paired' });
+    return fetch(c.url, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow',
+      body: JSON.stringify({ action: 'sync', since: 999999999, local: [], device: c.deviceId, key: c.key })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) return { ok: false, why: (j && j.error) || 'bad' };
+      return { ok: true, count: Number(j.serverCount || 0) };
+    }).catch(function () { return { ok: false, why: 'net' }; });
   }
   function serverSids() { return serverInfo().then(function (i) { return i.sids; }); }
 
@@ -141,24 +157,45 @@
         return fetch(c.url, {
           method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow',
           body: JSON.stringify({ action: 'push', device: c.deviceId, key: c.key, rows: rows })
-        }).then(function (r) { return r.json(); }).then(function (j) { return n + ((j && j.applied) || 0); }).catch(function () { return n; });
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.ok) throw new Error('push-failed');
+          return n + ((j && j.applied) || 0);
+        }).catch(function () { return n; });
       });
     }, Promise.resolve(0));
+  }
+
+  function ar0c(n) { return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; }); }
+  /* كام صف على الجهاز شايل علامة حذف فعلًا — بعد المسح المفروض يكونوا كلهم */
+  function markedLocal() {
+    try {
+      if (window.OmdaSync && window.OmdaSync.readRows) {
+        return window.OmdaSync.readRows().then(function (rows) {
+          var n = 0;
+          (rows || []).forEach(function (r) { if (Array.isArray(r) && String(r[23] || '') !== '') n++; });
+          return n;
+        }).catch(function () { return -1; });
+      }
+    } catch (e) {}
+    return Promise.resolve(-1);
   }
 
   function ask() {
     var n = count();
     var m0 = modal('<div style="font-size:15px;font-weight:700">بقرا طلبة السيرفر…</div>');
-    return serverInfo().then(function (srv) {
+    return Promise.all([serverInfo(), serverProbe()]).then(function (both0) {
+      var srv = both0[0], pr = both0[1];
       var sn = (srv.names || []).length;
       var shown = (srv.names || []).slice(0, 5).join('، ');
-      var srvLine = sn
-        ? ('على السيرفر: ' + arCount(sn) + ' — ' + shown + (sn > 5 ? ' وغيرهم' : '') + '.')
-        : 'السيرفر فاضي من الطلبة.';
+      var srvLine = !pr.ok
+        ? 'ومش قادر أقرا السيرفر دلوقتي — المزامنة مش واصلة.'
+        : (pr.count > 0
+          ? ('على السيرفر: ' + arCount(pr.count) + (shown ? (' — ' + shown + (sn > 5 ? ' وغيرهم' : '')) : '') + '.')
+          : 'السيرفر فاضي من الطلبة.');
       var line = (n === null || n === 0)
         ? ('مفيش طلبة على الجهاز دلوقتي. ' + srvLine)
         : ('هتمسح ' + arCount(n) + ' من الجهاز ده، ومعاهم كل الحضور والواجبات والدرجات والمدفوعات بتاعتهم. ' + srvLine);
-      var can = (n > 0) || sn > 0;
+      var can = (n > 0) || (pr.ok && pr.count > 0);
     m0.wrap.remove();
     var m = modal(
       '<div style="font-size:17px;font-weight:800;margin-bottom:8px">متأكد إنك عايز تمسح كل الطلبة؟</div>' +
@@ -175,6 +212,7 @@
       yes.disabled = true;
       yes.textContent = 'بامسح…';
       Promise.resolve(wipeEverywhere(srv.sids)).then(function (sids) {
+        try { allSids = (sids || []).slice(); } catch (e) {}
         return markLocalDeleted().then(function (localSids) {
           /* كل الصفوف — اللي على الجهاز واللي على السيرفر بس. علامة الحذف لازم
              توصل السيرفر من نفس النداء، مش مستنية مزامنة ممكن تكون واقفة. */
@@ -186,14 +224,43 @@
       }).catch(function () {
         try { window.__omdaWipeAll(); } catch (e) {}
       });
-      setTimeout(function () {
-        var left = count();
-        m.card.innerHTML = (left === 0 || left === null)
-          ? '<div style="font-size:16px;font-weight:800;margin-bottom:8px">اتمسح ✓</div><div style="font-size:14px;color:#9fc4bf;margin-bottom:14px">الجهاز بقى فاضي من الطلبة، والمسح اتبعت للسيرفر. لو النت كان واقع، جرّب تمسح تاني بعد ما يرجع.</div><div style="text-align:left"><button type="button" id="omda-wipe-ok" style="background:#0e6b5f;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:800">تمام</button></div>'
-          : '<div style="font-size:15px;font-weight:800;margin-bottom:8px">لسه فاضل ' + (left === null ? 'بيانات' : arCount(left)) + '</div><div style="font-size:14px;color:#ffd9d9;margin-bottom:14px">المسح ماكملش. جرّب تاني، ولو فضل كده اعمل نسخة احتياطية الأول.</div><div style="text-align:left"><button type="button" id="omda-wipe-ok" style="background:#14524d;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:800">تمام</button></div>';
-        var ok = m.card.querySelector('#omda-wipe-ok');
-        if (ok) ok.onclick = function () { m.wrap.remove(); };
-      }, 700);
+      /* مفيش «اتمسح ✓» غير لما السيرفر نفسه يتأكد إنه بقى فاضي.
+         الجهاز ممكن يكون فاضي والسيرفر لسه فيه كل الطلبة — ده اللي حصل فعلًا. */
+      var allSids = [];
+      Promise.resolve().then(function () { return 0; });
+      (function verify(tries) {
+        setTimeout(function () {
+          Promise.all([Promise.resolve(count()), serverProbe(), markedLocal()]).then(function (both) {
+            var left = both[0], pr2 = both[1], marks = both[2];
+            var onServer = pr2.ok ? Number(pr2.count || 0) : -1;
+            var devEmpty = (left === 0 || left === null);
+            if (devEmpty && onServer === 0) {
+              m.card.innerHTML = '<div style="font-size:16px;font-weight:800;margin-bottom:8px">اتمسح ✓</div><div style="font-size:14px;color:#9fc4bf;margin-bottom:14px">الجهاز والسيرفر بقوا فاضيين من الطلبة.</div><div style="text-align:left"><button type="button" id="omda-wipe-ok" style="background:#0e6b5f;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:800">تمام</button></div>';
+            } else if (!devEmpty) {
+              m.card.innerHTML = '<div style="font-size:15px;font-weight:800;margin-bottom:8px">لسه فاضل ' + (left === null ? 'بيانات' : arCount(left)) + ' على الجهاز</div><div style="font-size:14px;color:#ffd9d9;margin-bottom:14px">المسح ماكملش على الجهاز نفسه. جرّب تاني.</div><div style="text-align:left"><button type="button" id="omda-wipe-ok" style="background:#14524d;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:800">تمام</button></div>';
+            } else {
+              var why2 = (onServer < 0)
+                ? 'ومش قادر أقرا السيرفر دلوقتي أصلًا.'
+                : (marks === 0
+                  ? 'علامات المسح مااتكتبتش على الجهاز نفسه، فمفيش حاجة تتبعت للسيرفر.'
+                  : ('علامات المسح على الجهاز (' + ar0c(marks) + ') بس السيرفر مارفضهاش أو مالمزامنةش.'));
+              m.card.innerHTML = '<div style="font-size:15px;font-weight:800;margin-bottom:8px;color:#ffd9d9">الجهاز اتمسح، والسيرفر لسه فيه ' + (onServer < 0 ? 'الطلبة' : arCount(onServer)) + '</div>' +
+                '<div style="font-size:14px;color:#ffd9d9;margin-bottom:14px">' + why2 + ' جرّب تاني، ولو فضل كده شوف شاشة ☁: لازم تكون مكتوب فيها «متصل بالسيرفر ✓».</div>' +
+                '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="omda-wipe-retry" style="background:#7a1f1f;color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:800">جرّب تاني</button>' +
+                '<button type="button" id="omda-wipe-ok" style="background:#14524d;color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:800">تمام</button></div>';
+            }
+            var ok = m.card.querySelector('#omda-wipe-ok');
+            if (ok) ok.onclick = function () { m.wrap.remove(); };
+            var rt = m.card.querySelector('#omda-wipe-retry');
+            if (rt) rt.onclick = function () {
+              rt.disabled = true; rt.textContent = 'بيحاول…';
+              wipeEverywhere(srv.sids).then(function (ids) {
+                return pushDeletes((ids || []).concat(allSids));
+              }).then(function () { verify(0); }).catch(function () { verify(0); });
+            };
+          });
+        }, tries === 0 ? 1600 : 700);
+      })(0);
     };
     });
   }
