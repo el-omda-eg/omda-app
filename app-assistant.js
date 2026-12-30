@@ -547,7 +547,7 @@
     if (!r || !Array.isArray(r)) return r || {};
     return {
       id: r[0], name: r[1], grade: r[2], phone: r[3], code: r[4], roll: r[9] || r[4],
-      parent: r[14], group: r[15],
+      parent: r[14], group: r[15], del: r[23] || '',
       att: parseInt(r[11] || '0', 36) || 0, pay: parseInt(r[12] || '0', 36) || 0
     };
   }
