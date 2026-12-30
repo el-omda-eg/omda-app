@@ -73,9 +73,7 @@ function omdaMonthBlock(e,x){try{
   }
   var avg=function(a){ if(!a.length) return null; return Math.round(a.reduce(function(t,v){return t+v;},0)/a.length); };
   var o=[];
-  o.push("\u062A\u0642\u0631\u064A\u0631 \u0622\u062E\u0631 \u0664 \u062D\u0635\u0635 (\u0645\u0646 "+A0(list[0])+" \u0625\u0644\u0649 "+A0(list[list.length-1])+")");
-  o.push("\u0627\u0644\u0637\u0627\u0644\u0628: "+(e.name||"\u2014"));
-  o.push((W0(e.grade)||"\u2014")+(e.group?" / \u0645\u062C\u0645\u0648\u0639\u0629 "+e.group:""));
+  o.push("\u062A\u0642\u0631\u064A\u0631 \u0622\u062E\u0631 \u0664 \u062D\u0635\u0635 (\u0627\u0644\u0623\u0633\u0627\u0628\u064A\u0639 "+String(list[0])+"\u2013"+String(list[list.length-1])+")");
   o.push("\u0627\u0644\u062D\u0636\u0648\u0631: \u062D\u0636\u0631 "+String(pres.length)+" \u0645\u0646 "+String(list.length)+" \u062D\u0635\u0629");
   var ae=avg(ex), ah=avg(hw);
   o.push("\u0645\u062A\u0648\u0633\u0637 \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646\u0627\u062A: "+(ae===null?"\u0645\u062A\u0633\u062C\u0644\u0634":String(ae)+"\u066A \u2014 "+omdaGradeWord(ae)));
