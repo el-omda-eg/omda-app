@@ -1080,7 +1080,12 @@
     authed({ action: 'sync', since: 999999999, local: [], want: [] }).then(function (r) {
       box.innerHTML = '';
       if (r && r.ok) {
-        box.appendChild(msg('متصل بالسيرفر ✓ — الطلبة على السيرفر: ' + (r.serverCount || 0), true));
+        var localN = -1;
+        try { localN = (window.__omdaCount ? window.__omdaCount() : -1); } catch (e) { localN = -1; }
+        box.appendChild(msg('متصل بالسيرفر ✓ — الطلبة على السيرفر: ' + (r.serverCount || 0) + (localN >= 0 ? (' · على الجهاز: ' + localN) : ''), true));
+        if (localN >= 0 && Number(r.serverCount || 0) !== localN) {
+          box.appendChild(note('في فرق بين الجهاز والسيرفر. اضغط «زامن الآن» تحت — ولو الفرق فضل زي ما هو، يبقى الجهاز مش بيرفع.', false));
+        }
         return;
       }
       if (r && r.error === 'unauthorized') {
