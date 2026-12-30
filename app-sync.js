@@ -517,6 +517,10 @@
               if (!r2 || !r2.ok) throw new Error((r2 && r2.error) || 'bad');
               return pwHash(p, r2.salt, r2.iter).then(function (h) {
                 return post({ action: 'pwRecover', pw: h }, u);
+              }).then(function (r3) {
+                /* السيرفر القديم بيرجّع صف المالك بس ومش بيقول admin — الصف ده مالك بطبيعته */
+                if (r3 && r3.ok && r3.admin === undefined) r3.admin = true;
+                return r3;
               });
             });
           }
