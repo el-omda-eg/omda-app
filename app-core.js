@@ -510,10 +510,12 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
   function joinGate() {
     var target = joinTarget();
     if (!target) return;
+    var oldRev = document.getElementById('omda-revoked');
+    if (oldRev && oldRev.parentNode) oldRev.parentNode.removeChild(oldRev);
     var wrap = document.createElement('div');
     wrap.id = 'omda-join';
     wrap.setAttribute('dir', 'rtl');
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#061a1d;color:#f2fbfa;display:flex;align-items:center;justify-content:center;padding:24px';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483700;background:#061a1d;color:#f2fbfa;display:flex;align-items:center;justify-content:center;padding:24px';
     var card = document.createElement('div');
     card.style.cssText = 'width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px';
     var h = document.createElement('div');
@@ -592,6 +594,12 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
     w.textContent = 'الجهاز ده اتلغى من عند صاحب المنصة، ومش هيفتح المنصة تاني. لو محتاجه، اطلب منه يبعتلك دعوة جديدة.';
   }
   function revokedGate() {
+    /* رابط دعوة جديد بياخد الأولوية: الجهاز اللي اتلغى قبل كده لازم يقدر يدخل من جديد */
+    if (joinTarget()) {
+      var old = document.getElementById('omda-revoked');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      return;
+    }
     var c = cfg();
     if (!c || !c.url || !c.deviceId || !c.key) return;
     if (c.admin === true) return;
