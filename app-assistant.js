@@ -2363,9 +2363,9 @@
     var numS = waNum(s.phone), numP = waNum(s.parent);
     var txtS = (acts && acts.msgStudent) || '', txtP = (acts && acts.msgParent) || '';
     if (!txtS || !txtP) { try { var tt = (typeof window.OmdaTexts === 'function') ? window.OmdaTexts(s) : null; if (tt) { txtS = txtS || tt.student || ''; txtP = txtP || tt.parent || ''; } } catch (e2) {} }
-    if (numS) box.appendChild(el('a', { href: 'https://wa.me/' + numS + '?text=' + encodeURIComponent(txtS), target: '_blank', rel: 'noopener noreferrer', style: BTN + ';text-decoration:none;text-align:center;color:#5eead4;flex:1 1 45%', text: 'رسالة للطالب' }));
+    if (numS) box.appendChild(el('button', { type: 'button', style: BTN + ';flex:1 1 45%', text: 'رسالة للطالب', onclick: function () { window.open('https://wa.me/' + numS + '?text=' + encodeURIComponent(txtS), '_blank', 'noopener'); } }));
     else box.appendChild(note('رسالة للطالب — مفيش رقم متسجل', SM));
-    if (numP) box.appendChild(el('a', { href: 'https://wa.me/' + numP + '?text=' + encodeURIComponent(txtP), target: '_blank', rel: 'noopener noreferrer', style: BTN + ';text-decoration:none;text-align:center;color:#5eead4;flex:1 1 45%', text: 'رسالة لولي الأمر' }));
+    if (numP) box.appendChild(el('button', { type: 'button', style: BTN + ';flex:1 1 45%', text: 'رسالة لولي الأمر', onclick: function () { window.open('https://wa.me/' + numP + '?text=' + encodeURIComponent(txtP), '_blank', 'noopener'); } }));
     else box.appendChild(note('رسالة لولي الأمر — مفيش رقم متسجل', SM));
     box.appendChild(el('button', { style: BTN2 + ';flex:1 1 45%', text: 'تعديل', onclick: function () { try { close(); } catch (e) {} if (window.OmdaOpenStudent) window.OmdaOpenStudent(s.id, s.code); } }));
     var del = el('button', { style: BTN2 + ';flex:1 1 45%', text: 'حذف الطالب' });
