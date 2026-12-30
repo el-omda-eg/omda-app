@@ -2548,7 +2548,24 @@
     }
     return '1';
   }
+  /* جهاز صاحب المنصة ولا جهاز مساعد؟ (المساعد بيسأل ويقرأ بس) */
+  function ownerDevice() {
+    try {
+      if (window.OmdaGate && typeof window.OmdaGate.isOwner === 'function') return !!window.OmdaGate.isOwner();
+    } catch (e) {}
+    return true;
+  }
+  function ownerOnlyKind(k) { return k === 'add' || k === 'grades'; }
+
   function apply(c) {
+    /* الإضافة وتغيير الدرجات لصاحب المنصة بس — حتى لو الطلب جه بالكلام */
+    if (ownerOnlyKind(c && c.kind) && !ownerDevice()) {
+      state.cmd = null; state.pending = false;
+      state.applyMsg = note('الإضافة وتسجيل الدرجات دي شغل صاحب المنصة — مش من هنا.', false);
+      speak('دي شغل صاحب المنصة');
+      render();
+      return;
+    }
     if (c.kind === 'att' || c.kind === 'pay') { applyMark(c); return; }
     if (c.kind === 'add' && !String(c.code || '').trim()) {
       state.applyMsg = el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
@@ -3074,6 +3091,12 @@
 
     /* ٢) أوامر على المنصة */
     var cmd = parseCommand(text, { groups: state.groups || [] });
+    /* جهاز مساعد: الأوامر اللي بتغيّر بيانات الطلبة لصاحب المنصة بس */
+    if (ownerOnlyKind(cmd.kind) && !ownerDevice()) {
+      state.cmd = null; state.pending = false;
+      showAnswer({ text: 'الإضافة وتسجيل الدرجات وتعديل بيانات الطلبة دي شغل صاحب المنصة. أقدر أجاوبك على أي سؤال في بيانات المنصة.' });
+      return;
+    }
     if (cmd.kind === 'read') cmd.speak = /اقرا|بصوت|قولي/.test(t);
 
     if ((cmd.kind === 'read' || cmd.kind === 'lookup') && !cmd.name && !cmd.code) cmd.name = who.name;
@@ -3190,6 +3213,11 @@
         })();
         if (loc) { showAnswer(loc); resumeSoon(); return; }
         showAnswer({ text: HONEST });
+        resumeSoon(); return;
+      }
+      /* جهاز المساعد: يسأل ويقرأ بس. الإضافة/تعديل الدرجات/تعديل أو حذف طالب = صاحب المنصة */
+      if (ownerOnlyKind(a.action) && !ownerDevice()) {
+        showAnswer({ text: 'الإضافة وتسجيل الدرجات وتعديل بيانات الطلبة دي شغل صاحب المنصة. أقدر أجاوبك على أي سؤال في بيانات المنصة.' });
         resumeSoon(); return;
       }
       var aiCmd = {
