@@ -411,8 +411,35 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
   function isOwner() { return owner !== false; }
   function ownerKnown() { return owner !== null; }
 
+  /* زرار صغير لجهاز المساعد: كلمة سر الجهاز من غير ما يفتح شاشة المالك */
+  function keyFab() {
+    var b = document.getElementById('omda-key-fab');
+    if (b) return b;
+    b = document.createElement('button');
+    b.id = 'omda-key-fab';
+    b.type = 'button';
+    b.setAttribute('aria-label', 'كلمة سر الجهاز');
+    b.title = 'كلمة سر الجهاز';
+    b.textContent = '🔑';
+    b.style.cssText = 'position:fixed;left:14px;bottom:150px;z-index:2147482000;width:52px;height:52px;border-radius:50%;border:1px solid rgba(94,234,212,.45);background:#0b2f2d;color:#5eead4;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35)';
+    b.onclick = function () {
+      try {
+        var S = window.OmdaSync;
+        if (S && S.open) { S.open(); if (S.joinPw) S.joinPw(); }
+      } catch (e) {}
+    };
+    document.body.appendChild(b);
+    return b;
+  }
+
   function apply() {
     var off = locked();
+    try {
+      var kf = keyFab();
+      var c0 = cfg();
+      var helper = !!(c0 && c0.url && c0.deviceId && c0.key) && !isOwner();
+      kf.style.display = (off || !helper) ? 'none' : 'flex';
+    } catch (e0) {}
     for (var i = 0; i < els.length; i++) {
       var b = els[i];
       if (!b || !b.parentNode) continue;
@@ -557,6 +584,17 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
           card.appendChild(g);
           setTimeout(function () {
             try { sessionStorage.setItem('omda-unlocked', '1'); } catch (e) {}
+            /* بعد الربط لازم خطوة كلمة سر الجهاز — من غيرها الرجوع بعد مسح المتصفح مستحيل.
+               لو الشاشة مش متاحة لأي سبب، بنفتح لوحة المزامنة اللي فيها نفس الخانة. */
+            var went = false;
+            try {
+              var S2 = window.OmdaSync;
+              if (S2 && S2.open && S2.joinPw) { wrap.parentNode && wrap.parentNode.removeChild(wrap); S2.open(); S2.joinPw(); went = true; }
+            } catch (e) {}
+            if (went) return;
+            try {
+              if (window.OmdaSync && window.OmdaSync.open) { window.OmdaSync.open(); return; }
+            } catch (e) {}
             try { location.replace(location.pathname + location.search); } catch (e) { location.hash = ''; location.reload(); }
           }, 1400);
         })
