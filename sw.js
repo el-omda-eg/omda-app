@@ -138,7 +138,9 @@ self.addEventListener('fetch', function (e) {
   var noStore = new Request(req.url, { method: 'GET', headers: req.headers, cache: 'no-store', redirect: 'follow', credentials: 'same-origin' });
 
   if (req.mode === 'navigate') {
-    e.respondWith(cacheFirst(noStore, abs('./index.html')));
+    /* الصفحة من الشبكة الأول: كده أي بناء جديد بيوصل من أول فتحة،
+       والكاش بيفضل بديل لو النت واقع أو اتأخر. */
+    e.respondWith(netFirst(noStore, abs('./index.html')));
     return;
   }
 
