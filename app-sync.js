@@ -23,6 +23,7 @@
   /* زر «انسخ كود السيرفر» في شاشة المساعد بيقرا window.GATEWAY */
   try { window.GATEWAY = GATEWAY; } catch (e) {}
   var busy = false;
+  var busyAt = 0;
 
   /* ---------------------------------------------------------------- helpers */
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
@@ -219,12 +220,20 @@
   function post(body, url) {
     var target = url || (cfg() && cfg().url);
     if (!target) return Promise.reject(new Error('no-url'));
-    return fetch(target, {
+    /* مهلة: لو الطلب اتعلق على شبكة وحشة، مايمسكش المزامنة للأبد */
+    var opt = {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body),
       redirect: 'follow'
-    }).then(function (r) { return r.json(); });
+    };
+    var ctl = null, to = 0;
+    try {
+      if (typeof AbortController === 'function') { ctl = new AbortController(); opt.signal = ctl.signal; }
+    } catch (e) { ctl = null; }
+    if (ctl) to = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 25000);
+    function done() { if (to) { clearTimeout(to); to = 0; } }
+    return fetch(target, opt).then(function (r) { done(); return r.json(); }, function (e) { done(); throw e; });
   }
 
   function authed(body) {
@@ -248,8 +257,10 @@
   function syncOnce() {
     var c = cfg();
     if (!c || !c.deviceId || !c.key || !c.url) return Promise.resolve({ skipped: 'not-configured' });
-    if (busy) return Promise.resolve({ skipped: 'busy' });
+    /* لو مزامنة علقت أكتر من ٤٥ ثانية، مسموح نبدأ واحدة جديدة بدالها */
+    if (busy && (Date.now() - busyAt) < 45000) return Promise.resolve({ skipped: 'busy' });
     busy = true;
+    busyAt = Date.now();
     var ts = lsGet(TS_KEY, {});
     var now = Date.now();
     var t0 = now;
@@ -850,7 +861,7 @@
         out.innerHTML = ''; out.appendChild(note('بزامن…'));
         syncOnce().then(function (r) {
           out.innerHTML = '';
-          if (r && r.skipped) { out.appendChild(note('مش متظبط بعد.')); return; }
+          if (r && r.skipped) { out.appendChild(note(r.skipped === 'busy' ? 'بيزامن دلوقتي… استنى لحظة وجرب تاني.' : 'مش متظبط بعد.')); return; }
           lsSet(LAST_KEY, { p: r.pushed || 0, q: r.pulled || 0, ms: r.ms || 0, at: Date.now() });
           out.appendChild(msg('تم. رفعت ' + ar0(r.pushed || 0) + ' ونزّلت ' + ar0(r.pulled || 0) + ' في ' + arSec(r.ms) + ' ثانية.', true));
           var cc = cfg() || {};
