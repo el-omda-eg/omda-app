@@ -341,7 +341,10 @@ window.addEventListener("load",function(){try{if(window.OmdaStore&&window.OmdaSt
   function check(){
     try{
       fetch("./version.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-        if(!j||!j.build||j.build===BUILD){ try{ sessionStorage.removeItem("omda-update-tries"); }catch(e){} return; }
+        /* المقارنة على رقم البناء نفسه (اللي بعد آخر T) مش على التاريخ اللي قبله:
+           لو التاريخ اختلف لوحده، الصفحة كانت بتفضل شايفة «فيه تحديث» للأبد. */
+        var idOf=function(b){ b=String(b||""); var i=b.lastIndexOf("T"); return i>=0?b.slice(i+1):b; };
+        if(!j||!j.build||idOf(j.build)===idOf(BUILD)){ try{ sessionStorage.removeItem("omda-update-tries"); }catch(e){} return; }
         /* تحديث واحد صامت أول ما التطبيق يفتح: نمسح الكاش ونعيد التحميل مرة واحدة لكل بناء.
            لو بعدها لسه فيه فرق، بنعرض الزرار وبس — مفيش ريفريش تاني، فمفيش لوب. */
         var g="omda-auto-"+String(j.build);
