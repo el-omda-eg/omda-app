@@ -2355,6 +2355,31 @@
     return card(out);
   }
 
+  /* أزرار الطالب جوه إجابة المساعد: نفس اللي في باقي المنصة */
+  function studentActions(s) {
+    var acts = null;
+    try { acts = (typeof window.OmdaStudentActions === 'function') ? window.OmdaStudentActions(s.id, s.code) : null; } catch (e) { acts = null; }
+    var box = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px' });
+    var numS = waNum(s.phone), numP = waNum(s.parent);
+    var txtS = (acts && acts.msgStudent) || '', txtP = (acts && acts.msgParent) || '';
+    if (!txtS || !txtP) { try { var tt = (typeof window.OmdaTexts === 'function') ? window.OmdaTexts(s) : null; if (tt) { txtS = txtS || tt.student || ''; txtP = txtP || tt.parent || ''; } } catch (e2) {} }
+    if (numS) box.appendChild(el('a', { href: 'https://wa.me/' + numS + '?text=' + encodeURIComponent(txtS), target: '_blank', rel: 'noopener noreferrer', style: BTN + ';text-decoration:none;text-align:center;color:#5eead4;flex:1 1 45%', text: 'رسالة للطالب' }));
+    else box.appendChild(note('رسالة للطالب — مفيش رقم متسجل', SM));
+    if (numP) box.appendChild(el('a', { href: 'https://wa.me/' + numP + '?text=' + encodeURIComponent(txtP), target: '_blank', rel: 'noopener noreferrer', style: BTN + ';text-decoration:none;text-align:center;color:#5eead4;flex:1 1 45%', text: 'رسالة لولي الأمر' }));
+    else box.appendChild(note('رسالة لولي الأمر — مفيش رقم متسجل', SM));
+    box.appendChild(el('button', { style: BTN2 + ';flex:1 1 45%', text: 'تعديل', onclick: function () { try { close(); } catch (e) {} if (window.OmdaOpenStudent) window.OmdaOpenStudent(s.id, s.code); } }));
+    var del = el('button', { style: BTN2 + ';flex:1 1 45%', text: 'حذف الطالب' });
+    var armed = false;
+    del.onclick = function () {
+      if (!armed) { armed = true; del.textContent = 'متأكد؟ اضغط تاني'; return; }
+      try { if (window.OmdaStudentDelete) window.OmdaStudentDelete(s.id, s.code); } catch (e) {}
+      state.answer = card([note('اتحذف ' + nameOf(s) + ' من القائمة.', P)]);
+      render();
+    };
+    box.appendChild(del);
+    return box;
+  }
+
   function answerCard(a) {
     /* الإجابات اللي بتتبني من صفوف الجهاز نفسها مش محتاجة فلتر الأرقام
        (الفلتر شغال عشان يمنع الموديل يخترع كود أو درجة، مش عشان يمنع بياناتنا) */
@@ -2368,6 +2393,7 @@
       out.push(note(g0 ? line0 : emit(line0), P));
     });
     if ((a.list || []).length > cap) out.push(note(emit('وفيه ' + allowN(a.list.length - cap) + ' كمان.'), SM));
+    if (a && a.student) out.push(studentActions(a.student));
     return card(out);
   }
 
@@ -2420,6 +2446,7 @@
         return card(out);
       }
       out.push(studentCard(hits[0], c.speak));
+      out.push(studentActions(hits[0]));
       return card(out);
     }
 
@@ -3021,7 +3048,7 @@
     /* اسم لوحده («ومريم؟») = بيانات الطالب */
     var cmd0 = parseCommand(text, { groups: state.groups || [] });
     if (!cmd0.kind && !isQuestion(t) && who.hits.length === 1 && t.split(' ').length <= 4 && !/ضيف|اضيف|اضف|سجل/.test(t)) {
-      showAnswer({ text: readTextOf(who.hits[0]) });
+      showAnswer({ text: readTextOf(who.hits[0]), student: who.hits[0] });
       return;
     }
 
@@ -3034,8 +3061,8 @@
         remember(s);
         var what = topicOf(t);
         var sa = what === 'info' ? null : studentAnswer(s, what);
-        if (sa) { showAnswer(sa); return; }
-        showAnswer({ text: readTextOf(s) });
+        if (sa) { sa.student = s; showAnswer(sa); return; }
+        showAnswer({ text: readTextOf(s), student: s });
         return;
       }
       if (who.hits.length > 1) { askWhich(who.hits, { kind: 'read', code: who.code, group: who.group, name: who.name }); return; }
@@ -3156,7 +3183,7 @@
             var sa = studentAnswer(w.hits[0], topicOf(norm(wordsToDigits(text))));
             if (sa) return sa;
             /* طالب واحد اتحدد: بنقوله مين هو بدل «مش عندي المعلومة» */
-            return { text: studentLine(w.hits[0]) };
+            return { text: studentLine(w.hits[0]), student: w.hits[0] };
           }
           if (w.hits.length > 1) return { text: manyLine(w.hits) };
           return null;
