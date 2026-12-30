@@ -83,6 +83,34 @@
     for (var i = 0; i < out.length; i++) out[i] = parseInt(str.substr(i * 2, 2), 16);
     return out;
   }
+  /* ------------------------------------------------------------------ قفل الجهاز
+     القفل بيتخزن على الجهاز نفسه بالهاش ده بالظبط (نفس اللي شاشة القفل بتحسبه)،
+     فجهاز المساعد اللي عمل كلمة سر بيقفل بكلمته هو — وكلمة سر صاحب المنصة مش بتفتحه. */
+  function lockDc(s) {
+    var x = 3735928559, t = 1103547991, r = 'scorpion:' + s, i, o;
+    function im(a, b) { return Math.imul ? Math.imul(a, b) : (((a | 0) * (b | 0)) | 0); }
+    for (i = 0; i < r.length; i++) {
+      o = r.charCodeAt(i);
+      x = im(x ^ o, 2654435761);
+      t = im(t ^ o, 1597334677);
+    }
+    x = im(x ^ (x >>> 16), 2246822507) ^ im(t ^ (t >>> 13), 3266489909);
+    t = im(t ^ (t >>> 16), 2246822507) ^ im(x ^ (x >>> 13), 3266489909);
+    return (4294967296 * (2097151 & t) + (x >>> 0)).toString(36);
+  }
+  function lockDigits(s) {
+    return String(s).replace(/[\u0660-\u0669]/g, function (c) { return String(c.charCodeAt(0) - 1632); })
+                    .replace(/[\u06F0-\u06F9]/g, function (c) { return String(c.charCodeAt(0) - 1776); });
+  }
+  /* جهاز مساعد: القفل بقى كلمة السر بتاعته. جهاز المالك مبيتلمسش. */
+  function lockToDevicePw(pw) {
+    try {
+      var c = cfg();
+      if (!c || c.admin !== false) return;
+      localStorage.setItem('sc-lock.v1', JSON.stringify(lockDc(lockDigits(String(pw).trim()))));
+    } catch (e) {}
+  }
+
   function newSalt() {
     var b = new Uint8Array(16);
     crypto.getRandomValues(b);
@@ -577,8 +605,9 @@
           return authed({ action: 'pwSet', salt: salt, pw: h });
         }).then(function (r) {
           if (!r || !r.ok) throw new Error((r && r.error) || 'bad');
+          lockToDevicePw(a);
           out.innerHTML = '';
-          out.appendChild(msg('اتحفظت ✓ — خليها في دماغك، دي طريق رجوع الجهاز ده.', true));
+          out.appendChild(msg('اتحفظت ✓ — من دلوقتي القفل على الجهاز ده بكلمتك دي، وكلمة سر محمد مش هتفتحه.', true));
           setTimeout(function () { render(); }, 1200);
         }).catch(function (e) {
           out.innerHTML = '';
@@ -769,8 +798,9 @@
             return authed({ action: 'pwSet', salt: salt, pw: h });
           }).then(function (r) {
             if (!r || !r.ok) throw new Error((r && r.error) || 'bad');
+            if (!isOwner) lockToDevicePw(a);
             pwOut.innerHTML = '';
-            pwOut.appendChild(msg(isOwner ? 'اتحفظت ✓ — من دلوقتي لو بيانات المتصفح اتمسحت، الجهاز يرجع بكلمة السر دي.' : 'اتحفظت ✓ — لو بيانات المتصفح اتمسحت هترجع بالكلمة دي من غير كود جديد من محمد.', true));
+            pwOut.appendChild(msg(isOwner ? 'اتحفظت ✓ — من دلوقتي لو بيانات المتصفح اتمسحت، الجهاز يرجع بكلمة السر دي.' : 'اتحفظت ✓ — القفل على الجهاز ده بقى بكلمتك دي، ولو بيانات المتصفح اتمسحت هترجع بيها من غير كود جديد من محمد.', true));
             pw1.value = ''; pw2.value = '';
             refreshPw();
           }).catch(function (e) {
