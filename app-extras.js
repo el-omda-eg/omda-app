@@ -176,8 +176,10 @@
       yes.textContent = 'بامسح…';
       Promise.resolve(wipeEverywhere(srv.sids)).then(function (sids) {
         return markLocalDeleted().then(function (localSids) {
-          var serverOnly = (sids || []).filter(function (id) { return localSids.indexOf(String(id)) < 0; });
-          return pushDeletes(serverOnly).then(function () {
+          /* كل الصفوف — اللي على الجهاز واللي على السيرفر بس. علامة الحذف لازم
+             توصل السيرفر من نفس النداء، مش مستنية مزامنة ممكن تكون واقفة. */
+          var all = (sids || []).concat(localSids || []).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+          return pushDeletes(all).then(function () {
             try { if (window.OmdaSync && window.OmdaSync.syncNow) window.OmdaSync.syncNow(); } catch (e) {}
           });
         });
