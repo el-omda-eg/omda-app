@@ -1082,7 +1082,7 @@
   window.OmdaSync = {
     syncNow: syncOnce, cfg: cfg, createVault: createVault, joinVault: joinVault,
     makeInvite: makeInvite, listDevices: listDevices, revokeDevice: revokeDevice, groupLink: groupLinkSet,
-    open: open, readRows: readRows, writeRows: writeRows,
+    open: open, joinPw: renderJoinPw, readRows: readRows, writeRows: writeRows,
     /* كل صفوف السيرفر الحقيقية (مش عدد): بنسأل السيرفر من الأول (since=0)
        عشان المسح يعرف يمسح طلبة موجودين على السيرفر ومش على الجهاز. */
     serverRows: function () {
