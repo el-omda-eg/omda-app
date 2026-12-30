@@ -383,17 +383,27 @@
           chain = batches.reduce(function (prev, batch) {
             return prev.then(function (acc) {
               return authed({ action: 'push', rows: batch }).then(function (pr) {
+                /* النجاح = السيرفر قال إنه كتب الصفوف. ok لوحده مش كفاية:
+                   ممكن يرجع ok ومطبقش حاجة، وده اللي كان بيخلي الشاشة تقول «تم». */
                 if (pr && pr.ok) {
-                  out.pushed = (out.pushed || 0) + (pr.applied || 0);
+                  var applied = Number(pr.applied || 0);
+                  var rejN = (pr.rejects || []).length;
+                  out.pushed = (out.pushed || 0) + applied;
+                  out.sent = (out.sent || 0) + batch.length;
+                  if (rejN) out.rejected = (out.rejected || 0) + rejN;
+                  if (applied < batch.length) out.short = (out.short || 0) + (batch.length - applied);
                   batch.forEach(function (r) { ts[r.sid + ':t'] = r.t; });
                   return { rev: pr.rev || acc.rev, rejected: pr.rejects || [] };
                 }
+                out.sent = (out.sent || 0) + batch.length;
+                out.short = (out.short || 0) + batch.length;
                 return { rev: acc.rev, failed: true };
               });
             });
           }, Promise.resolve({ rev: res.rev }));
         }
         return chain.then(function (after) {
+          if (out.sent && out.pushed < out.sent) out.failed = true;
           lsSet(TS_KEY, ts);
           lsSet(CONF_KEY, conflicts);
           var next = cfg();
@@ -863,6 +873,10 @@
           out.innerHTML = '';
           if (r && r.skipped) { out.appendChild(note(r.skipped === 'busy' ? 'بيزامن دلوقتي… استنى لحظة وجرب تاني.' : 'مش متظبط بعد.')); return; }
           lsSet(LAST_KEY, { p: r.pushed || 0, q: r.pulled || 0, ms: r.ms || 0, at: Date.now() });
+          if (r.failed) {
+            out.appendChild(msg('السيرفر رفض ' + ar0((r.sent || 0) - (r.pushed || 0)) + ' تغيير من ' + ar0(r.sent || 0) + ' — مش اترفعوا. جرّب تاني.', false));
+            return;
+          }
           out.appendChild(msg('تم. رفعت ' + ar0(r.pushed || 0) + ' ونزّلت ' + ar0(r.pulled || 0) + ' في ' + arSec(r.ms) + ' ثانية.', true));
           var cc = cfg() || {};
           lastLine.textContent = 'آخر مزامنة: ' + new Date(cc.lastSync || Date.now()).toLocaleString('ar-EG');
